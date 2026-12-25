@@ -6,9 +6,10 @@ import '../../../core/config/app_config.dart';
 import '../../../core/theme/seas_theme.dart';
 import '../../academics/presentation/academic_structure_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
-import '../../fees/presentation/fees_screen.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../fees/presentation/fees_screen.dart';
 import '../../students/presentation/students_screen.dart';
+import '../../users/presentation/user_management_screen.dart';
 import '../domain/module_definition.dart';
 import 'module_placeholder_page.dart';
 
@@ -228,7 +229,9 @@ class _AppShellState extends State<AppShell> {
                                         ? FeesScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
                                         : currentModule.id == 'attendance'
                                             ? AttendanceScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
-                                            : ModulePlaceholderPage(module: currentModule),
+                                            : currentModule.id == 'users'
+                                                ? UserManagementScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
+                                                : ModulePlaceholderPage(module: currentModule),
                   ),
                 ],
               ),

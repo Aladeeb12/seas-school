@@ -50,6 +50,13 @@ abstract final class ModuleCatalog {
       allowedRoles: {'institution_admin','school_admin','registrar'},
     ),
     ModuleDefinition(
+      id: 'users',
+      title: 'المستخدمون والصلاحيات',
+      description: 'دعوة المستخدمين وإدارة عضويات المؤسسة.',
+      icon: Icons.manage_accounts_outlined,
+      allowedRoles: {'institution_admin'},
+    ),
+    ModuleDefinition(
       id: 'academics',
       title: 'الهيكل الأكاديمي',
       description: 'السنوات الدراسية والمراحل والصفوف والمواد.',
