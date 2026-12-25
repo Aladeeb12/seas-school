@@ -13,8 +13,19 @@ from sqlalchemy.orm import Session
 from app.core.auth_dependencies import Principal, get_current_principal
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.security import (\n    create_access_token,\n    hash_password,\n    hash_refresh_token,\n    verify_password,\n)
-from app.models import (\n    AuthSession,\n    BootstrapState,\n    Institution,\n    InstitutionMembership,\n    User,\n)
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    hash_refresh_token,
+    verify_password,
+)
+from app.models import (
+    AuthSession,
+    BootstrapState,
+    Institution,
+    InstitutionMembership,
+    User,
+)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -95,11 +106,19 @@ def bootstrap(
     if supplied_token is None or not hmac.compare_digest(supplied_token, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid setup token.")
 
-    state = db.scalar(\n        select(BootstrapState).where(BootstrapState.id == 1).with_for_update()\n    )
+    state = db.scalar(
+        select(BootstrapState).where(BootstrapState.id == 1).with_for_update()
+    )
     if state is None:
-        raise HTTPException(\n            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,\n            detail="Database is not initialized.",\n        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is not initialized.",
+        )
     if state.completed:
-        raise HTTPException(\n            status_code=status.HTTP_409_CONFLICT,\n            detail="Initial setup has already been completed.",\n        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Initial setup has already been completed.",
+        )
 
     user = User(
         email=payload.admin_email,
@@ -141,7 +160,11 @@ def login(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
     user = db.scalar(select(User).where(User.email == payload.email))
-    if (\n        user is None\n        or not user.is_active\n        or not verify_password(payload.password, user.password_hash)\n    ):
+    if (
+        user is None
+        or not user.is_active
+        or not verify_password(payload.password, user.password_hash)
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -169,7 +192,10 @@ def refresh(
         .with_for_update()
     )
     if auth_session is None:
-        raise HTTPException(\n            status_code=status.HTTP_401_UNAUTHORIZED,\n            detail="Invalid refresh token.",\n        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token.",
+        )
     user = db.get(User, auth_session.user_id)
     if user is None or not user.is_active:
         auth_session.revoked_at = now
