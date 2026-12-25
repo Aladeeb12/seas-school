@@ -11,7 +11,8 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.main import create_app
-from app.core.security import hash_password\nfrom app.models import Base, InstitutionMembership, User, UserInvitation
+from app.core.security import hash_password
+from app.models import Base, InstitutionMembership, User, UserInvitation
 
 
 BOOTSTRAP_TOKEN = "test-bootstrap-token-with-at-least-32-characters"
