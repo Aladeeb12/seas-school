@@ -670,9 +670,16 @@ with check (
   )
 );
 
-create policy notifications_staff_read on public.notifications
+create policy notifications_staff_or_recipient_read on public.notifications
 for select to authenticated using (
   private.has_institution_role(institution_id,array['institution_admin','school_admin','registrar','teacher','finance','exam_officer'])
+  or exists (
+    select 1 from public.notification_recipients nr
+    where nr.institution_id=notifications.institution_id
+      and nr.notification_id=notifications.id
+      and nr.user_id=auth.uid()
+      and nr.delivery_status in ('pending','delivered')
+  )
 );
 create policy notifications_staff_manage on public.notifications
 for all to authenticated
