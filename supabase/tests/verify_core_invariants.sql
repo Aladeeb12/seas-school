@@ -131,6 +131,13 @@ begin
      or to_regprocedure('public.transition_exam_status(uuid,uuid,text)') is null then
     raise exception 'Guarded exam creation or lifecycle RPC is missing';
   end if;
+  if not exists (
+    select 1 from pg_policy p
+    where p.polrelid='public.exams'::regclass
+      and p.polname='exams_scoped_read'
+  ) then
+    raise exception 'Published exam metadata policy for student/guardian is missing';
+  end if;
   if to_regprocedure('public.enqueue_omr_submission(uuid,uuid,uuid,uuid,text,text,text,text,jsonb)') is null
      or to_regprocedure('public.complete_omr_processing(uuid,uuid,jsonb,integer)') is null
      or to_regprocedure('public.review_omr_submission(uuid,uuid,jsonb,text)') is null then
