@@ -3,8 +3,6 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -17,6 +15,8 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
