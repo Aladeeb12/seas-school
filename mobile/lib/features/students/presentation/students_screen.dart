@@ -209,6 +209,7 @@ class _StudentRegistrationDialogState extends State<_StudentRegistrationDialog> 
   final _formKey = GlobalKey<FormState>();
   final _number = TextEditingController();
   final _name = TextEditingController();
+  late final String _requestIdempotencyKey;
   String? _yearId;
   String? _unitId;
   List<Map<String, dynamic>> _units = [];
@@ -221,6 +222,7 @@ class _StudentRegistrationDialogState extends State<_StudentRegistrationDialog> 
   @override
   void initState() {
     super.initState();
+    _requestIdempotencyKey = _idempotencyKey();
     _yearId = widget.years.first['id'] as String;
     _loadUnits();
   }
@@ -247,6 +249,7 @@ class _StudentRegistrationDialogState extends State<_StudentRegistrationDialog> 
           .select('id,name,unit_type')
           .eq('institution_id', widget.institutionId)
           .eq('academic_year_id', yearId)
+          .inFilter('unit_type', ['class', 'section'])
           .eq('is_active', true)
           .order('name');
       if (!mounted) return;
@@ -289,7 +292,7 @@ class _StudentRegistrationDialogState extends State<_StudentRegistrationDialog> 
           'p_full_name': _name.text.trim(),
           'p_academic_year_id': _yearId,
           'p_academic_unit_id': _unitId,
-          'p_idempotency_key': _idempotencyKey(),
+          'p_idempotency_key': _requestIdempotencyKey,
           'p_date_of_birth': null,
           'p_user_id': null,
         },

@@ -14,6 +14,7 @@ declare
   v_teacher_profile uuid := '50000000-0000-4000-8000-000000000001';
   v_year uuid := '60000000-0000-4000-8000-000000000001';
   v_unit uuid := '70000000-0000-4000-8000-000000000001';
+  v_stage uuid := '70000000-0000-4000-8000-000000000002';
   v_subject uuid := '80000000-0000-4000-8000-000000000001';
   v_assignment uuid := '90000000-0000-4000-8000-000000000001';
   v_bank uuid := 'a0000000-0000-4000-8000-000000000001';
@@ -210,6 +211,9 @@ begin
   insert into public.academic_units(id,institution_id,academic_year_id,unit_type,name,code)
   values (v_unit,v_inst,v_year,'class','Synthetic Class','SYN-1')
   on conflict (id) do nothing;
+  insert into public.academic_units(id,institution_id,academic_year_id,unit_type,name,code)
+  values (v_stage,v_inst,v_year,'stage','Synthetic Stage','SYN-STAGE')
+  on conflict (id) do nothing;
 
   insert into public.subjects(id,institution_id,code,name)
   values (v_subject,v_inst,'SYN-SUB','Synthetic Subject')
@@ -389,6 +393,18 @@ begin
   if v_visible <> 1 then
     raise exception 'Student registration created % enrollment rows; expected 1.',v_visible;
   end if;
+
+  begin
+    perform public.register_student(
+      v_inst,'RLS-REG-STAGE-001','Invalid Stage Registration',v_year,v_stage,
+      'test-register-stage-invalid-0001',null,null
+    );
+    raise exception 'Student registration accepted a stage instead of a class or section.';
+  exception when others then
+    if sqlerrm not like 'ACADEMIC_UNIT_NOT_IN_YEAR:%' then
+      raise;
+    end if;
+  end;
 
   reset role;
 end;
