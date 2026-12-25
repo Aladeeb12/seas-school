@@ -11,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.main import create_app
-from app.models import Base, InstitutionMembership, User, UserInvitation
+from app.core.security import hash_password\nfrom app.models import Base, InstitutionMembership, User, UserInvitation
 
 
 BOOTSTRAP_TOKEN = "test-bootstrap-token-with-at-least-32-characters"
@@ -271,7 +271,7 @@ def test_member_management_keeps_one_active_institution_admin(test_client) -> No
         second_user = User(
             email="second-admin@example.test",
             full_name="Second Admin",
-            password_hash="test-only-hash",
+            password_hash=hash_password("second-admin-long-password"),
         )
         db.add(second_user)
         db.commit()
@@ -292,7 +292,6 @@ def test_member_management_keeps_one_active_institution_admin(test_client) -> No
     assert promoted.status_code == 200
 
     original_me = client.get("/api/v1/auth/me", headers=headers).json()
-    original_membership_id = original_me["memberships"][0]["institution_id"]
     with session_factory() as db:
         original = db.scalar(
             select(InstitutionMembership).where(
@@ -310,13 +309,28 @@ def test_member_management_keeps_one_active_institution_admin(test_client) -> No
     )
     assert demoted.status_code == 200
 
+    second_admin_login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "second-admin@example.test",
+            "password": "second-admin-long-password",
+        },
+    )
+    assert second_admin_login.status_code == 200
+    second_admin_headers = {
+        "Authorization": f"Bearer {second_admin_login.json()['access_token']}"
+    }
+
     final_admin_removal = client.patch(
         f"/api/v1/institutions/{institution_id}/members/{second_membership_id}",
-        headers=headers,
+        headers=second_admin_headers,
         json={"status": "inactive"},
     )
     assert final_admin_removal.status_code == 409
 
-    members = client.get(f"/api/v1/institutions/{institution_id}/members", headers=headers)
+    members = client.get(
+        f"/api/v1/institutions/{institution_id}/members",
+        headers=second_admin_headers,
+    )
     assert members.status_code == 200
     assert len(members.json()) == 2
