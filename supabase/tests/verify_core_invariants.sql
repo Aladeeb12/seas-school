@@ -439,7 +439,29 @@ begin
   end;
 
   reset role;
+  if has_table_privilege('authenticated','public.institutions','UPDATE')
+     or has_table_privilege('authenticated','public.institutions','INSERT')
+     or has_table_privilege('authenticated','public.institutions','DELETE')
+     or not has_column_privilege('authenticated','public.institutions','name','UPDATE')
+     or not has_column_privilege('authenticated','public.institutions','logo_path','UPDATE')
+     or has_column_privilege('authenticated','public.institutions','slug','UPDATE')
+     or has_column_privilege('authenticated','public.institutions','status','UPDATE') then
+    raise exception 'Institution settings privileges must be limited to approved branding and contact fields.';
+  end if;
+  if not exists (
+    select 1 from storage.buckets
+    where id='institution-logos' and public=true and file_size_limit=3145728
+  ) then
+    raise exception 'Institution logo storage bucket is missing or incorrectly configured.';
+  end if;
+  if not exists (
+    select 1 from pg_policy
+    where polrelid='storage.objects'::regclass
+      and polname='institution_logos_admin_insert'
+  ) then
+    raise exception 'Institution logo upload policy is missing.';
+  end if;
 end;
-$$;
+$;
 
 select 'core_schema_and_rls_invariants_passed' as result;
