@@ -12,9 +12,9 @@ from sqlalchemy import (
     MetaData,
     String,
     UniqueConstraint,
-    text,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
