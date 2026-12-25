@@ -253,9 +253,7 @@ def _get_or_create_login_attempt(
     now: datetime,
 ) -> AuthLoginAttempt:
     attempt = db.scalar(
-        select(AuthLoginAttempt)
-        .where(AuthLoginAttempt.key_hash == key_hash)
-        .with_for_update()
+        select(AuthLoginAttempt).where(AuthLoginAttempt.key_hash == key_hash).with_for_update()
     )
     if attempt is not None:
         return attempt
@@ -274,9 +272,7 @@ def _get_or_create_login_attempt(
     except IntegrityError:
         # A parallel first request may have created the same rate-limit row.
         attempt = db.scalar(
-            select(AuthLoginAttempt)
-            .where(AuthLoginAttempt.key_hash == key_hash)
-            .with_for_update()
+            select(AuthLoginAttempt).where(AuthLoginAttempt.key_hash == key_hash).with_for_update()
         )
         if attempt is None:
             raise HTTPException(
@@ -322,12 +318,10 @@ def login(
             locked_until = locked_until.replace(tzinfo=UTC)
 
         if locked_until is not None and locked_until > now:
-            retry_after_values.append(
-                max(1, int((locked_until - now).total_seconds()))
-            )
-        elif (
-            now - window_start
-        ) >= timedelta(minutes=settings.login_window_minutes) or locked_until is not None:
+            retry_after_values.append(max(1, int((locked_until - now).total_seconds())))
+        elif (now - window_start) >= timedelta(
+            minutes=settings.login_window_minutes
+        ) or locked_until is not None:
             attempt.failed_attempts = 0
             attempt.window_started_at = now
             attempt.locked_until = None
