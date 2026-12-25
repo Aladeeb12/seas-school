@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -43,7 +43,7 @@ def get_current_principal(
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise unauthorized from None
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     row = db.execute(
         select(User, AuthSession)
         .join(AuthSession, AuthSession.user_id == User.id)
