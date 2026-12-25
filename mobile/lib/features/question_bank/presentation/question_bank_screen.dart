@@ -31,6 +31,18 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
 
   bool get _canCreate => QuestionBankPermissions.canCreate(widget.roles);
 
+  bool _canManageBank(Map<String, dynamic>? bank) {
+    if (bank == null) { return false; }
+    final currentUserId = _db.auth.currentUser?.id;
+    return bank['owner_user_id'] == currentUserId ||
+        QuestionBankPermissions.canManageShared(widget.roles);
+  }
+
+  Map<String, dynamic>? get _selectedBank {
+    final matches = _banks.where((bank) => bank['id'] == _bankId).toList();
+    return matches.isEmpty ? null : matches.first;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -51,7 +63,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
       final banks = List<Map<String, dynamic>>.from(
         await _db
             .from('question_banks')
-            .select('id,name,description,subject_id,visibility,status,created_at')
+            .select('id,owner_user_id,name,description,subject_id,visibility,status,created_at')
             .eq('institution_id', widget.institutionId)
             .order('created_at', ascending: false),
       );
@@ -267,7 +279,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
 
   Future<void> _createQuestion() async {
     final bankId = _bankId;
-    if (!_canCreate || _busy || bankId == null) { return; }
+    if (!_canCreate || _busy || bankId == null || !_canManageBank(_selectedBank)) { return; }
 
     final promptController = TextEditingController();
     final pointsController = TextEditingController(text: '1');
@@ -498,7 +510,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
   }
 
   Future<void> _archiveQuestion(Map<String, dynamic> question) async {
-    if (_busy || question['status'] == 'archived') { return; }
+    if (_busy || question['status'] == 'archived' || !_canManageBank(_selectedBank)) { return; }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -536,7 +548,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
   }
 
   Future<void> _archiveBank(Map<String, dynamic> bank) async {
-    if (_busy || bank['status'] == 'archived') { return; }
+    if (_busy || bank['status'] == 'archived' || !_canManageBank(bank)) { return; }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -590,8 +602,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedBanks = _banks.where((bank) => bank['id'] == _bankId).toList();
-    final selectedBank = selectedBanks.isEmpty ? null : selectedBanks.first;
+    final selectedBank = _selectedBank;
     return Column(
       children: [
         Padding(
@@ -672,14 +683,16 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                                         : 'بنك خاص') +
                                     ' • الأسئلة: ' + _questions.length.toString(),
                               ),
-                              trailing: selectedBank['status'] == 'active'
-                                  ? TextButton(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _archiveBank(selectedBank),
-                                      child: const Text('أرشفة البنك'),
-                                    )
-                                  : const Chip(label: Text('مؤرشف')),
+                              trailing: selectedBank['status'] != 'active'
+                                  ? const Chip(label: Text('مؤرشف'))
+                                  : _canManageBank(selectedBank)
+                                      ? TextButton(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _archiveBank(selectedBank),
+                                          child: const Text('أرشفة البنك'),
+                                        )
+                                      : null,
                             ),
                           ),
                         ],
@@ -696,6 +709,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                               ),
                             ),
                             if (_canCreate &&
+                                _canManageBank(selectedBank) &&
                                 selectedBank != null &&
                                 selectedBank['status'] == 'active')
                               ElevatedButton.icon(
@@ -777,7 +791,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
             Row(
               children: [
                 const Spacer(),
-                if (question['status'] == 'active')
+                if (question['status'] == 'active' && _canManageBank(_selectedBank))
                   TextButton.icon(
                     onPressed: _busy ? null : () => _archiveQuestion(question),
                     icon: const Icon(Icons.archive_outlined),

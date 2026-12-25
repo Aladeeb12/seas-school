@@ -5,14 +5,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/seas_theme.dart';
 import '../../academics/presentation/academic_structure_screen.dart';
+import '../../assignments/presentation/assignments_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../fees/presentation/fees_screen.dart';
-import '../../students/presentation/students_screen.dart';
-import '../../users/presentation/user_management_screen.dart';
-import '../../teachers/presentation/teachers_screen.dart';
-import '../../assignments/presentation/assignments_screen.dart';
 import '../../question_bank/presentation/question_bank_screen.dart';
+import '../../students/presentation/students_screen.dart';
+import '../../teachers/presentation/teachers_screen.dart';
+import '../../users/presentation/user_management_screen.dart';
 import '../domain/module_definition.dart';
 import 'module_placeholder_page.dart';
 

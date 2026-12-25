@@ -10,6 +10,13 @@ void main() {
       expect(QuestionBankPermissions.canCreate({'exam_officer'}), isTrue);
     });
 
+    test('only owners or shared managers may manage shared bank records', () {
+      expect(QuestionBankPermissions.canManageShared({'institution_admin'}), isTrue);
+      expect(QuestionBankPermissions.canManageShared({'school_admin'}), isTrue);
+      expect(QuestionBankPermissions.canManageShared({'exam_officer'}), isTrue);
+      expect(QuestionBankPermissions.canManageShared({'teacher'}), isFalse);
+    });
+
     test('finance, registrar and platform roles cannot create question banks', () {
       expect(QuestionBankPermissions.canCreate({'finance'}), isFalse);
       expect(QuestionBankPermissions.canCreate({'registrar'}), isFalse);
