@@ -257,23 +257,23 @@ def update_member(
     removing_active_admin = (
         membership.role == InstitutionRole.INSTITUTION_ADMIN.value
         and membership.status == "active"
-        and (
-            next_role != InstitutionRole.INSTITUTION_ADMIN.value
-            or next_status != "active"
-        )
+        and (next_role != InstitutionRole.INSTITUTION_ADMIN.value or next_status != "active")
     )
     if removing_active_admin:
-        active_admins = db.scalar(
-            select(func.count())
-            .select_from(InstitutionMembership)
-            .join(User, User.id == InstitutionMembership.user_id)
-            .where(
-                InstitutionMembership.institution_id == institution_id,
-                InstitutionMembership.role == InstitutionRole.INSTITUTION_ADMIN.value,
-                InstitutionMembership.status == "active",
-                User.is_active.is_(True),
+        active_admins = (
+            db.scalar(
+                select(func.count())
+                .select_from(InstitutionMembership)
+                .join(User, User.id == InstitutionMembership.user_id)
+                .where(
+                    InstitutionMembership.institution_id == institution_id,
+                    InstitutionMembership.role == InstitutionRole.INSTITUTION_ADMIN.value,
+                    InstitutionMembership.status == "active",
+                    User.is_active.is_(True),
+                )
             )
-        ) or 0
+            or 0
+        )
         if active_admins <= 1:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
