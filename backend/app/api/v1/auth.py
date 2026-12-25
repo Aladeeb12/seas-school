@@ -25,6 +25,7 @@ from app.models import (
     Institution,
     InstitutionMembership,
     User,
+    UserInvitation,
 )
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -211,7 +212,8 @@ def accept_invitation(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "An account with this email already exists. "                 "Ask the institution administrator to add it."
+                "An account with this email already exists. "
+                "Ask the institution administrator to add it."
             ),
         )
 
