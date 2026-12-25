@@ -12,7 +12,14 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.main import create_app
 from app.core.security import hash_password
-from app.models import Base, BootstrapState, InstitutionMembership, User, UserInvitation
+from app.models import (
+    AuthLoginAttempt,
+    Base,
+    BootstrapState,
+    InstitutionMembership,
+    User,
+    UserInvitation,
+)
 
 
 BOOTSTRAP_TOKEN = "test-bootstrap-token-with-at-least-32-characters"
@@ -422,7 +429,7 @@ def test_pending_invitation_can_be_listed_and_revoked(test_client) -> None:
 
 
 def test_login_throttles_repeated_wrong_passwords(test_client) -> None:
-    client, _ = test_client
+    client, session_factory = test_client
     assert _bootstrap(client).status_code == 201
 
     for _ in range(4):
@@ -438,6 +445,13 @@ def test_login_throttles_repeated_wrong_passwords(test_client) -> None:
     )
     assert locked.status_code == 429
     assert int(locked.headers["Retry-After"]) > 0
+
+    with session_factory() as db:
+        stored_keys = db.scalars(select(AuthLoginAttempt.key_hash)).all()
+    assert len(stored_keys) == 2
+    assert all(len(key) == 64 for key in stored_keys)
+    assert ADMIN_EMAIL not in stored_keys
+    assert "testclient" not in stored_keys
 
     valid_password_while_locked = client.post(
         "/api/v1/auth/login",
