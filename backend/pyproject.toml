@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seas-school-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "SEAS School self-hosted modular monolith API"
 requires-python = ">=3.12"
 dependencies = [
@@ -13,6 +13,9 @@ dependencies = [
   "pydantic-settings>=2.7,<3",
   "sqlalchemy>=2.0,<2.1",
   "psycopg[binary]>=3.2,<4",
+  "alembic>=1.14,<2",
+  "pwdlib[argon2]>=0.2,<1",
+  "PyJWT>=2.10,<3",
 ]
 
 [project.optional-dependencies]
