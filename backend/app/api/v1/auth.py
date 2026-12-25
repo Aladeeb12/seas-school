@@ -15,6 +15,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.security import (
     create_access_token,
+    hash_login_key,
     hash_password,
     hash_refresh_token,
     verify_password,
@@ -299,11 +300,11 @@ def login(
     keys = sorted(
         (
             (
-                hash_refresh_token(f"login-email:{payload.email}"),
+                hash_login_key(f"login-email:{payload.email}", settings.jwt_secret),
                 settings.login_max_attempts,
             ),
             (
-                hash_refresh_token(f"login-ip:{remote_address}"),
+                hash_login_key(f"login-ip:{remote_address}", settings.jwt_secret),
                 settings.login_ip_max_attempts,
             ),
         )
