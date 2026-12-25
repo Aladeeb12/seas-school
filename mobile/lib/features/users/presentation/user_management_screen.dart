@@ -62,7 +62,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         'list_institution_members',
         params: {'p_institution_id': widget.institutionId},
       );
-      final rows = List<Map<String, dynamic>>.from(response as List);
+      final rows = List<Map<String, dynamic>>.from(response);
       if (!mounted) { return; }
       setState(() {
         _members = rows;
