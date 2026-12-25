@@ -60,6 +60,29 @@ class RefreshRequest(BaseModel):
     refresh_token: str = Field(min_length=32, max_length=256)
 
 
+class AcceptInvitationRequest(BaseModel):
+    invitation_token: str = Field(min_length=32, max_length=256)
+    email: str = Field(min_length=5, max_length=320)
+    full_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized or "." not in normalized.rsplit("@", 1)[-1]:
+            raise ValueError("A valid email address is required.")
+        return normalized
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 2:
+            raise ValueError("Full name must contain at least two characters.")
+        return normalized
+
+
 class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
@@ -148,6 +171,73 @@ def bootstrap(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="The initial administrator or institution already exists.",
+        ) from None
+
+
+@router.post(
+    "/invitations/accept",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def accept_invitation(
+    payload: AcceptInvitationRequest,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TokenResponse:
+    now = datetime.now(UTC)
+    invitation = db.scalar(
+        select(UserInvitation)
+        .where(
+            UserInvitation.token_hash == hash_refresh_token(payload.invitation_token),
+            UserInvitation.accepted_at.is_(None),
+            UserInvitation.revoked_at.is_(None),
+        )
+        .with_for_update()
+    )
+    invalid_invitation = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Invitation is invalid, expired, or does not match this email.",
+    )
+    if invitation is None:
+        raise invalid_invitation
+
+    expiry = invitation.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=UTC)
+    if expiry <= now or invitation.email != payload.email:
+        raise invalid_invitation
+
+    if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Ask the institution administrator to add it.",
+        )
+
+    user = User(
+        email=payload.email,
+        full_name=payload.full_name,
+        password_hash=hash_password(payload.password),
+    )
+    try:
+        db.add(user)
+        db.flush()
+        db.add(
+            InstitutionMembership(
+                institution_id=invitation.institution_id,
+                user_id=user.id,
+                role=invitation.role,
+                status="active",
+            )
+        )
+        invitation.accepted_at = now
+        tokens = _issue_session(db, user, settings)
+        db.commit()
+        return tokens
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The invitation was already accepted or the user account already exists.",
         ) from None
 
 
