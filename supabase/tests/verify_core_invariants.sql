@@ -23,7 +23,10 @@ begin
       'academic_years','academic_units','subjects','student_profiles',
       'guardian_profiles','student_guardians','teacher_profiles','teacher_assignments',
       'attendance_records','fee_policies','student_fee_accounts','fee_payments',
-      'exams','exam_questions','exam_results','audit_events','sync_devices'
+      'exams','exam_questions','exam_results','audit_events','sync_devices',
+      'student_enrollments','timetable_entries','assignments','assignment_submissions',
+      'question_banks','question_items','question_options','exam_templates',
+      'omr_submissions','omr_answer_marks','notifications','notification_recipients'
     )
     and c.relrowsecurity = false;
 
@@ -35,7 +38,11 @@ begin
     into v_missing_policy
   from (values
     ('student_profiles'),('student_guardians'),('fee_payments'),
-    ('exam_results'),('institution_memberships')
+    ('exam_results'),('institution_memberships'),('student_enrollments'),
+    ('timetable_entries'),('assignments'),('assignment_submissions'),
+    ('question_banks'),('question_items'),('question_options'),
+    ('exam_templates'),('omr_submissions'),('omr_answer_marks'),
+    ('notifications'),('notification_recipients')
   ) as t(table_name)
   where not exists (
     select 1 from pg_policies p
@@ -57,6 +64,10 @@ begin
     where schemaname='public' and indexname='academic_year_one_active_per_institution'
   ) then
     raise exception 'One-active-academic-year invariant is missing';
+  end if;
+
+  if to_regprocedure('private.validate_exam_student_scope()') is null then
+    raise exception 'OMR/exam student enrollment scope trigger is missing';
   end if;
 
   -- Synthetic identity fixture only; this inserts no real student or guardian data.
