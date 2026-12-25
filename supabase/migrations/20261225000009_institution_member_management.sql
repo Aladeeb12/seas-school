@@ -115,13 +115,17 @@ begin
     v_institution_id := old.institution_id;
     v_user_id := old.user_id;
     if old.role='teacher' then
-      if not exists (
+      if exists (
         select 1 from public.institution_memberships m
         where m.institution_id=v_institution_id
           and m.user_id=v_user_id
           and m.role='teacher'
           and m.status='active'
       ) then
+        update public.teacher_profiles
+        set status='active'
+        where institution_id=v_institution_id and user_id=v_user_id;
+      else
         update public.teacher_profiles
         set status='inactive'
         where institution_id=v_institution_id and user_id=v_user_id;
@@ -152,9 +156,22 @@ begin
       on conflict (institution_id,user_id)
       do update set status='active';
     else
-      update public.teacher_profiles
-      set status=v_next_status
-      where institution_id=v_institution_id and user_id=v_user_id;
+      if exists (
+        select 1 from public.institution_memberships m
+        where m.institution_id=v_institution_id
+          and m.user_id=v_user_id
+          and m.role='teacher'
+          and m.status='active'
+          and m.id<>new.id
+      ) then
+        update public.teacher_profiles
+        set status='active'
+        where institution_id=v_institution_id and user_id=v_user_id;
+      else
+        update public.teacher_profiles
+        set status=v_next_status
+        where institution_id=v_institution_id and user_id=v_user_id;
+      end if;
     end if;
   elsif tg_op='UPDATE' and old.role='teacher' then
     if not exists (
