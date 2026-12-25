@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID
 
@@ -33,7 +33,7 @@ def create_access_token(
     *,
     now: datetime | None = None,
 ) -> str:
-    issued_at = now or datetime.now(timezone.utc)
+    issued_at = now or datetime.now(UTC)
     expires_at = issued_at + timedelta(minutes=settings.access_token_minutes)
     return jwt.encode(
         {
