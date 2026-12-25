@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -431,6 +431,23 @@ def logout(
         auth_session.revoked_at = datetime.now(UTC)
         db.commit()
     return {"status": "logged_out"}
+
+
+@router.post("/logout-all")
+def logout_all(
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, int | str]:
+    result = db.execute(
+        update(AuthSession)
+        .where(
+            AuthSession.user_id == principal.user_id,
+            AuthSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=datetime.now(UTC))
+    )
+    db.commit()
+    return {"status": "logged_out", "revoked_sessions": result.rowcount or 0}
 
 
 @router.get("/me")
