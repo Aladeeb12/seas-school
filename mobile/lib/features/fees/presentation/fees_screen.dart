@@ -26,6 +26,7 @@ class _FeesScreenState extends State<FeesScreen> {
   final _defaultAmount = TextEditingController();
   List<Map<String, dynamic>> _years = [];
   List<Map<String, dynamic>> _accounts = [];
+  Map<String, List<Map<String, dynamic>>> _paymentsByAccount = {};
   String? _yearId;
   String _currency = 'YER';
   bool _feesEnabled = false;
@@ -108,7 +109,7 @@ class _FeesScreenState extends State<FeesScreen> {
           : List<Map<String, dynamic>>.from(
               await _db
                   .from('fee_payments')
-                  .select('fee_account_id,amount,reversal_of')
+                  .select('id,fee_account_id,amount,reversal_of,payment_method,received_at,note')
                   .eq('institution_id', widget.institutionId)
                   .inFilter('fee_account_id', accountIds),
             );
@@ -117,6 +118,7 @@ class _FeesScreenState extends State<FeesScreen> {
         for (final student in students) student['id'] as String: student,
       };
       final paidIndex = <String, double>{};
+      final paymentsByAccount = <String, List<Map<String, dynamic>>>{};
       for (final payment in payments) {
         final accountId = payment['fee_account_id'] as String;
         final value = (payment['amount'] as num).toDouble();
@@ -126,6 +128,7 @@ class _FeesScreenState extends State<FeesScreen> {
           (previous) => previous + value * sign,
           ifAbsent: () => value * sign,
         );
+        paymentsByAccount.putIfAbsent(accountId, () => []).add(payment);
       }
 
       final accounts = rawAccounts.map((account) {
@@ -138,11 +141,12 @@ class _FeesScreenState extends State<FeesScreen> {
         };
       }).toList();
 
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _years = years;
         _yearId = selectedYear;
         _accounts = accounts;
+        _paymentsByAccount = paymentsByAccount;
         _feesEnabled = policy?['fees_enabled'] == true;
         _currency = policy?['currency'] as String? ?? 'YER';
         _defaultAmount.text =
@@ -150,7 +154,7 @@ class _FeesScreenState extends State<FeesScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _loading = false;
         _error = 'تعذر تحميل بيانات الرسوم. تحقق من الاتصال والصلاحيات.';
@@ -159,7 +163,7 @@ class _FeesScreenState extends State<FeesScreen> {
   }
 
   Future<void> _savePolicy() async {
-    if (!_canManagePolicy) return;
+    if (!_canManagePolicy) { return; }
     final amount = double.tryParse(_defaultAmount.text.trim());
     if (amount == null || !amount.isFinite || amount < 0) {
       _message('أدخل مبلغاً افتراضياً صحيحاً لا يقل عن صفر.');
@@ -178,7 +182,7 @@ class _FeesScreenState extends State<FeesScreen> {
       }, onConflict: 'institution_id');
 
       await _load();
-      if (mounted) _message('تم حفظ سياسة الرسوم.');
+      if (mounted) { _message('تم حفظ سياسة الرسوم.'); }
     } on PostgrestException catch (error) {
       if (mounted) {
         _message(
@@ -188,15 +192,15 @@ class _FeesScreenState extends State<FeesScreen> {
         );
       }
     } catch (_) {
-      if (mounted) _message('تعذر حفظ سياسة الرسوم.');
+      if (mounted) { _message('تعذر حفظ سياسة الرسوم.'); }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) { setState(() => _saving = false); }
     }
   }
 
   Future<void> _applyDefaultFees() async {
     final yearId = _yearId;
-    if (yearId == null || !_feesEnabled || !_canOperateLedger) return;
+    if (yearId == null || !_feesEnabled || !_canOperateLedger) { return; }
 
     setState(() => _saving = true);
     try {
@@ -220,15 +224,15 @@ class _FeesScreenState extends State<FeesScreen> {
         );
       }
     } catch (_) {
-      if (mounted) _message('تعذر تطبيق الرسوم على الطلاب.');
+      if (mounted) { _message('تعذر تطبيق الرسوم على الطلاب.'); }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) { setState(() => _saving = false); }
     }
   }
 
   Future<void> _collectPayment(Map<String, dynamic> account) async {
     final balance = _balance(account);
-    if (balance <= 0 || !_feesEnabled || !_canOperateLedger) return;
+    if (balance <= 0 || !_canOperateLedger) { return; }
 
     final amountController =
         TextEditingController(text: balance.toStringAsFixed(2));
@@ -367,12 +371,12 @@ class _FeesScreenState extends State<FeesScreen> {
     noteController.dispose();
     if (saved == true) {
       await _load();
-      if (mounted) _message('تم تسجيل الدفعة في السجل المالي.');
+      if (mounted) { _message('تم تسجيل الدفعة في السجل المالي.'); }
     }
   }
 
   Future<void> _editAssessment(Map<String, dynamic> account) async {
-    if (!_canOperateLedger) return;
+    if (!_canOperateLedger) { return; }
     final assessed = TextEditingController(
       text: (account['assessed_amount'] as num).toStringAsFixed(2),
     );
@@ -462,7 +466,6 @@ class _FeesScreenState extends State<FeesScreen> {
                               'assessed_amount': nextAssessed,
                               'discount_amount': nextDiscount,
                               'waived_amount': nextWaived,
-                              'updated_at': DateTime.now().toUtc().toIso8601String(),
                             })
                             .eq('institution_id', widget.institutionId)
                             .eq('id', account['id']);
@@ -503,12 +506,71 @@ class _FeesScreenState extends State<FeesScreen> {
     waived.dispose();
     if (saved == true) {
       await _load();
-      if (mounted) _message('تم تحديث استحقاق الطالب.');
+      if (mounted) { _message('تم تحديث استحقاق الطالب.'); }
+    }
+  }
+
+  Future<void> _reversePayment(Map<String, dynamic> payment) async {
+    if (!_canOperateLedger || payment['reversal_of'] != null) { return; }
+    final paymentId = payment['id'] as String;
+    final hasReversal = _paymentsByAccount.values
+        .expand((rows) => rows)
+        .any((row) => row['reversal_of'] == paymentId);
+    if (hasReversal) {
+      _message('هذه الدفعة معكوسة مسبقاً.');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('عكس الدفعة'),
+        content: Text(
+          'سيُضاف قيد عكسي مستقل بمبلغ ' +
+              _money((payment['amount'] as num).toDouble()) +
+              ' ولن تُحذف الدفعة الأصلية.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('تأكيد العكس'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) { return; }
+
+    try {
+      await _db.rpc(
+        'reverse_fee_payment',
+        params: {
+          'p_institution_id': widget.institutionId,
+          'p_original_payment_id': paymentId,
+          'p_idempotency_key': _newIdempotencyKey(),
+          'p_note': 'عكس بطلب مسؤول المالية',
+        },
+      );
+      await _load();
+      if (mounted) { _message('تم تسجيل القيد العكسي.'); }
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        _message(
+          error.message.contains('PAYMENT_ALREADY_REVERSED')
+              ? 'هذه الدفعة معكوسة مسبقاً.'
+              : 'تعذر عكس الدفعة؛ حدّث السجل وتحقق من حالتها.',
+        );
+      }
+    } catch (_) {
+      if (mounted) { _message('تعذر عكس الدفعة.'); }
     }
   }
 
   Future<void> _selectYear(String? value) async {
-    if (value == null) return;
+    if (value == null) { return; }
     setState(() {
       _yearId = value;
       _loading = true;
@@ -763,7 +825,7 @@ class _FeesScreenState extends State<FeesScreen> {
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('تعديل الاستحقاق'),
                   ),
-                  if (outstanding > 0 && _feesEnabled)
+                  if (outstanding > 0)
                     ElevatedButton.icon(
                       onPressed: () => _collectPayment(account),
                       icon: const Icon(Icons.payments_outlined),
@@ -771,6 +833,48 @@ class _FeesScreenState extends State<FeesScreen> {
                     ),
                 ],
               ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('سجل الدفعات (' +
+                  (_paymentsByAccount[account['id']]?.length ?? 0).toString() +
+                  ')'),
+              children: (_paymentsByAccount[account['id']] ?? []).isEmpty
+                  ? [const ListTile(title: Text('لا توجد دفعات مسجلة.'))]
+                  : (_paymentsByAccount[account['id']] ?? []).map((payment) {
+                      final isReversal = payment['reversal_of'] != null;
+                      final isReversed = !isReversal &&
+                          (_paymentsByAccount[account['id']] ?? []).any(
+                            (row) => row['reversal_of'] == payment['id'],
+                          );
+                      final amount = (payment['amount'] as num).toDouble();
+                      final method = switch (payment['payment_method'] as String) {
+                        'cash' => 'نقداً',
+                        'bank' => 'بنك',
+                        'transfer' => 'حوالة',
+                        'other' => 'أخرى',
+                        _ => 'غير محدد',
+                      };
+                      return ListTile(
+                        dense: true,
+                        leading: Icon(
+                          isReversal ? Icons.undo : Icons.receipt_long_outlined,
+                        ),
+                        title: Text(
+                          (isReversal ? 'قيد عكسي: ' : 'دفعة: ') + _money(amount),
+                        ),
+                        subtitle: Text(method + ' • ' +
+                            (payment['received_at']?.toString() ?? '')),
+                        trailing: _canOperateLedger && !isReversal && !isReversed
+                            ? TextButton(
+                                onPressed: () => _reversePayment(payment),
+                                child: const Text('عكس الدفعة'),
+                              )
+                            : (isReversed
+                                ? const Chip(label: Text('معكوسة'))
+                                : null),
+                      );
+                    }).toList(),
+            ),
           ],
         ),
       ),
