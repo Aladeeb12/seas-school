@@ -354,9 +354,7 @@ def test_pending_invitation_can_be_listed_and_revoked(test_client) -> None:
         headers=headers,
     )
     assert pending.status_code == 200
-    assert [item["invitation_id"] for item in pending.json()] == [
-        invitation["invitation_id"]
-    ]
+    assert [item["invitation_id"] for item in pending.json()] == [invitation["invitation_id"]]
 
     revoked = client.delete(
         f"/api/v1/institutions/{institution_id}/invitations/{invitation['invitation_id']}",
@@ -419,9 +417,7 @@ def test_logout_all_revokes_every_active_session(test_client) -> None:
     assert second_login.status_code == 200
     second_tokens = second_login.json()
 
-    first_headers = {
-        "Authorization": f"Bearer {bootstrap_tokens['access_token']}"
-    }
+    first_headers = {"Authorization": f"Bearer {bootstrap_tokens['access_token']}"}
     logout_all = client.post("/api/v1/auth/logout-all", headers=first_headers)
     assert logout_all.status_code == 200
     assert logout_all.json()["revoked_sessions"] == 2
@@ -429,7 +425,10 @@ def test_logout_all_revokes_every_active_session(test_client) -> None:
     for tokens in (bootstrap_tokens, second_tokens):
         headers = {"Authorization": f"Bearer {tokens['access_token']}"}
         assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
-        assert client.post(
-            "/api/v1/auth/refresh",
-            json={"refresh_token": tokens["refresh_token"]},
-        ).status_code == 401
+        assert (
+            client.post(
+                "/api/v1/auth/refresh",
+                json={"refresh_token": tokens["refresh_token"]},
+            ).status_code
+            == 401
+        )
