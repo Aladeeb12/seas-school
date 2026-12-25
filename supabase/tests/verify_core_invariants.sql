@@ -130,6 +130,21 @@ begin
      or to_regprocedure('public.transition_exam_status(uuid,uuid,text)') is null then
     raise exception 'Guarded exam creation or lifecycle RPC is missing';
   end if;
+  if to_regprocedure('public.enqueue_omr_submission(uuid,uuid,uuid,uuid,text,text,text,text,jsonb)') is null
+     or to_regprocedure('public.complete_omr_processing(uuid,uuid,jsonb,integer)') is null
+     or to_regclass('public.omr_detected_answers') is null then
+    raise exception 'Secure OMR intake or trusted worker processing schema is missing';
+  end if;
+  if has_table_privilege('authenticated','public.omr_submissions','INSERT')
+     or has_table_privilege('authenticated','public.omr_submissions','UPDATE')
+     or has_table_privilege('authenticated','public.omr_submissions','DELETE')
+     or has_table_privilege('authenticated','public.exam_results','INSERT')
+     or has_table_privilege('authenticated','public.exam_results','UPDATE')
+     or has_table_privilege('authenticated','public.exam_results','DELETE')
+     or has_table_privilege('authenticated','public.omr_detected_answers','INSERT')
+     or not has_table_privilege('service_role','public.omr_detected_answers','INSERT') then
+    raise exception 'OMR results and detections must be written only through server functions.';
+  end if;
   if has_table_privilege('authenticated','public.exams','INSERT')
      or has_table_privilege('authenticated','public.exams','UPDATE')
      or has_table_privilege('authenticated','public.exam_questions','INSERT')
