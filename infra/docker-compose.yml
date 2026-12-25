@@ -3,29 +3,36 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-seas_school}
-      POSTGRES_USER: ${POSTGRES_USER:-seas}
+      POSTGRES_USER: seas
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
+      POSTGRES_DB: seas_school
     ports:
-      - "127.0.0.1:5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - seas_postgres_data:/var/lib/postgresql/data
+      - seas_school_postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U seas -d seas_school"]
       interval: 5s
       timeout: 5s
-      retries: 15
+      retries: 20
+
   api:
     build:
       context: ../backend
+      dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      ENVIRONMENT: development
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://seas:replace-me@db:5432/seas_school}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+psycopg://seas:${POSTGRES_PASSWORD}@db:5432/seas_school
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in infra/.env}
+      JWT_ISSUER: ${JWT_ISSUER:-seas-school-self-hosted}
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-30}
+      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN in infra/.env}
     ports:
-      - "127.0.0.1:${API_PORT:-8000}:8000"
+      - "${API_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
+
 volumes:
-  seas_postgres_data:
+  seas_school_postgres:
