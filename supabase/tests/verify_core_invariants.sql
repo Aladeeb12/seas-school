@@ -163,9 +163,19 @@ begin
   values (v_subject,v_inst,'SYN-SUB','Synthetic Subject')
   on conflict (id) do nothing;
 
-  insert into public.teacher_profiles(id,institution_id,user_id,employee_number,full_name,status)
-  values (v_teacher_profile,v_inst,v_teacher_uid,'SYN-TEACHER','Synthetic Teacher','active')
-  on conflict (id) do nothing;
+  select id into v_teacher_profile
+  from public.teacher_profiles
+  where institution_id=v_inst and user_id=v_teacher_uid;
+
+  if v_teacher_profile is null then
+    raise exception 'Teacher membership trigger did not create a teacher profile.';
+  end if;
+
+  update public.teacher_profiles
+  set employee_number='SYN-TEACHER',
+      full_name='Synthetic Teacher',
+      status='active'
+  where institution_id=v_inst and id=v_teacher_profile;
 
   insert into public.student_enrollments(
     institution_id,student_id,academic_year_id,academic_unit_id,status
