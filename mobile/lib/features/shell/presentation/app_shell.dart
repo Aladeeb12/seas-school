@@ -6,6 +6,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/theme/seas_theme.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../students/presentation/students_screen.dart';
+import '../../academics/presentation/academic_structure_screen.dart';
 import '../domain/module_definition.dart';
 import 'module_placeholder_page.dart';
 
@@ -219,7 +220,9 @@ class _AppShellState extends State<AppShell> {
                               )
                             : currentModule.id == 'students'
                                 ? StudentsScreen(institutionId: activeInstitution.institutionId)
-                                : ModulePlaceholderPage(module: currentModule),
+                                : currentModule.id == 'academics'
+                                    ? AcademicStructureScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
+                                    : ModulePlaceholderPage(module: currentModule),
                   ),
                 ],
               ),
