@@ -240,9 +240,7 @@ def test_invitation_is_single_use_and_never_stores_the_raw_token(test_client) ->
         headers=headers,
     )
     assert admin_audit.status_code == 200
-    assert "invitation.accepted" in {
-        event["action"] for event in admin_audit.json()
-    }
+    assert "invitation.accepted" in {event["action"] for event in admin_audit.json()}
     assert invitation["token"] not in admin_audit.text
 
 
