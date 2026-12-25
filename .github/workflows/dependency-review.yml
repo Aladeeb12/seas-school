@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   dependency-review:
+    # Enable only after GitHub Dependency Graph is enabled for this repository.
+    if: vars.DEPENDENCY_GRAPH_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

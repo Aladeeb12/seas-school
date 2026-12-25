@@ -716,7 +716,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $seas_scope$
 declare
   v_year uuid;
   v_unit uuid;
@@ -755,7 +755,7 @@ begin
 
   return new;
 end;
-$;
+$seas_scope$;
 
 create trigger omr_submission_student_scope_guard
 before insert or update on public.omr_submissions

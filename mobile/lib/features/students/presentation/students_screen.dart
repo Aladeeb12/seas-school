@@ -158,7 +158,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
       itemCount: _students.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final student = _students[index];
         final name = student['full_name'] as String? ?? 'طالب دون اسم';
@@ -281,7 +281,7 @@ class _StudentRegistrationDialogState extends State<_StudentRegistrationDialog> 
       _error = null;
     });
     try {
-      await _client.rpc(
+      await _client.rpc<Map<String, dynamic>>(
         'register_student',
         params: {
           'p_institution_id': widget.institutionId,
