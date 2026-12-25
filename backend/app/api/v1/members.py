@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -31,6 +31,16 @@ class CreateInvitationRequest(BaseModel):
         if "@" not in normalized or "." not in normalized.rsplit("@", 1)[-1]:
             raise ValueError("A valid email address is required.")
         return normalized
+
+
+class AddExistingMemberRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=320)
+    role: InstitutionRole
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
 
 
 class UpdateMembershipRequest(BaseModel):
@@ -110,7 +120,10 @@ def create_invitation(
         .with_for_update()
     )
     if previous is not None:
-        if previous.expires_at > now:
+        previous_expiry = previous.expires_at
+        if previous_expiry.tzinfo is None:
+            previous_expiry = previous_expiry.replace(tzinfo=UTC)
+        if previous_expiry > now:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="A pending invitation already exists for this email.",
@@ -145,6 +158,67 @@ def create_invitation(
         token=token,
         expires_at=invitation.expires_at,
     )
+
+
+@router.post("/{institution_id}/members", status_code=status.HTTP_201_CREATED)
+def add_existing_member(
+    institution_id: UUID,
+    payload: AddExistingMemberRequest,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, str]:
+    institution = db.scalar(
+        select(Institution).where(Institution.id == institution_id).with_for_update()
+    )
+    if institution is None or not institution.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Institution not found.")
+    require_permission(db, principal.user_id, institution_id, "institution.manage")
+    user = db.scalar(select(User).where(User.email == payload.email))
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User account not found. Create an invitation for a new account.",
+        )
+
+    membership = db.scalar(
+        select(InstitutionMembership)
+        .where(
+            InstitutionMembership.institution_id == institution_id,
+            InstitutionMembership.user_id == user.id,
+        )
+        .with_for_update()
+    )
+    if membership is not None:
+        if membership.status == "active":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This user is already an active member of the institution.",
+            )
+        membership.role = payload.role.value
+        membership.status = "active"
+    else:
+        membership = InstitutionMembership(
+            institution_id=institution_id,
+            user_id=user.id,
+            role=payload.role.value,
+            status="active",
+        )
+        db.add(membership)
+    try:
+        db.commit()
+        db.refresh(membership)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The user is already linked to this institution.",
+        ) from None
+    return {
+        "membership_id": str(membership.id),
+        "user_id": str(user.id),
+        "role": membership.role,
+        "status": membership.status,
+    }
 
 
 @router.patch("/{institution_id}/members/{membership_id}")
