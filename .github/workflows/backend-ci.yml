@@ -29,4 +29,9 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
+      - name: Apply and verify self-hosted baseline migrations
+        run: |
+          export DATABASE_URL="sqlite+pysqlite:///./.ci-migrations.db"
+          alembic upgrade head
+          alembic check
       - run: pytest --cov=app --cov-report=term-missing
