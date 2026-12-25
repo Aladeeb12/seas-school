@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from hmac import new as hmac_new
 from uuid import UUID
 
 import jwt
@@ -24,6 +25,14 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def hash_refresh_token(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
+
+
+def hash_login_key(value: str, secret: str) -> str:
+    return hmac_new(
+        secret.encode("utf-8"),
+        value.encode("utf-8"),
+        "sha256",
+    ).hexdigest()
 
 
 def create_access_token(
