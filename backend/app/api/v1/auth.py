@@ -200,7 +200,7 @@ def refresh(
     if user is None or not user.is_active:
         auth_session.revoked_at = now
         db.commit()
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
+        raise HTTPException(\n            status_code=status.HTTP_401_UNAUTHORIZED,\n            detail="Invalid refresh token.",\n        )
 
     new_refresh_token = secrets.token_urlsafe(48)
     auth_session.refresh_token_hash = hash_refresh_token(new_refresh_token)
