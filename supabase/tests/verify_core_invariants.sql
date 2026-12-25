@@ -115,6 +115,14 @@ begin
   if to_regprocedure('private.sync_teacher_profile_from_membership()') is null then
     raise exception 'Teacher profile synchronization trigger function is missing';
   end if;
+  if to_regprocedure('public.set_assignment_status(uuid,uuid,text)') is null
+     or to_regprocedure('public.grade_assignment_submission(uuid,uuid,numeric,text,text)') is null then
+    raise exception 'Protected assignment lifecycle or grading RPC is missing';
+  end if;
+  if has_table_privilege('authenticated','public.assignments','UPDATE')
+     or has_table_privilege('authenticated','public.assignment_submissions','UPDATE') then
+    raise exception 'Assignment and submission changes must use guarded RPCs.';
+  end if;
 
   -- Synthetic identity fixture only; this inserts no real student or guardian data.
   insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)

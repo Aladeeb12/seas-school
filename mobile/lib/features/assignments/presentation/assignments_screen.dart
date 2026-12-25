@@ -24,7 +24,6 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   List<Map<String, dynamic>> _years = [];
   List<Map<String, dynamic>> _teachingScopes = [];
   List<Map<String, dynamic>> _assignments = [];
-  List<Map<String, dynamic>> _submissions = [];
   String? _yearId;
   bool _loading = true;
   bool _busy = false;
@@ -203,7 +202,6 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
         _yearId = yearId;
         _teachingScopes = enrichedScopes;
         _assignments = assignments;
-        _submissions = submissions;
         _loading = false;
       });
     } catch (_) {
@@ -438,17 +436,14 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
 
     setState(() => _busy = true);
     try {
-      await _db
-          .from('assignments')
-          .update({
-            'status': status,
-            'published_at': status == 'published'
-                ? DateTime.now().toUtc().toIso8601String()
-                : null,
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
-          })
-          .eq('institution_id', widget.institutionId)
-          .eq('id', assignment['id']);
+      await _db.rpc(
+        'set_assignment_status',
+        params: {
+          'p_institution_id': widget.institutionId,
+          'p_assignment_id': assignment['id'],
+          'p_status': status,
+        },
+      );
       await _load();
       if (mounted) {
         _message(status == 'published' ? 'تم نشر الواجب.' : 'تم إغلاق الواجب.');
@@ -539,20 +534,18 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
     if (userId == null) { return; }
     setState(() => _busy = true);
     try {
-      await _db
-          .from('assignment_submissions')
-          .update({
-            'score': draft['score'],
-            'feedback': (draft['feedback'] as String).isEmpty
-                ? null
-                : draft['feedback'],
-            'status': 'graded',
-            'graded_by': userId,
-            'graded_at': DateTime.now().toUtc().toIso8601String(),
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
-          })
-          .eq('institution_id', widget.institutionId)
-          .eq('id', submission['id']);
+      await _db.rpc(
+        'grade_assignment_submission',
+        params: {
+          'p_institution_id': widget.institutionId,
+          'p_submission_id': submission['id'],
+          'p_score': draft['score'],
+          'p_feedback': (draft['feedback'] as String).isEmpty
+              ? null
+              : draft['feedback'],
+          'p_status': 'graded',
+        },
+      );
       await _load();
       if (mounted) { _message('تم حفظ التصحيح.'); }
     } on PostgrestException catch (error) {
