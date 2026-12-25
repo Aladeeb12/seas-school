@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -10,7 +11,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.main import create_app
-from app.models import Base, InstitutionMembership
+from app.models import Base, InstitutionMembership, User, UserInvitation
 
 
 BOOTSTRAP_TOKEN = "test-bootstrap-token-with-at-least-32-characters"
@@ -149,3 +150,173 @@ def test_disabled_membership_loses_tenant_access_immediately(test_client) -> Non
 
     response = client.get(f"/api/v1/institutions/{institution_id}/context", headers=headers)
     assert response.status_code == 404
+
+
+def _institution_id(client: TestClient, access_token: str) -> str:
+    headers = {"Authorization": f"Bearer {access_token}"}
+    me = client.get("/api/v1/auth/me", headers=headers)
+    assert me.status_code == 200
+    return me.json()["memberships"][0]["institution_id"]
+
+
+def test_invitation_is_single_use_and_never_stores_the_raw_token(test_client) -> None:
+    client, session_factory = test_client
+    admin_tokens = _bootstrap(client).json()
+    headers = {"Authorization": f"Bearer {admin_tokens['access_token']}"}
+    institution_id = _institution_id(client, admin_tokens["access_token"])
+
+    invitation_response = client.post(
+        f"/api/v1/institutions/{institution_id}/invitations",
+        headers=headers,
+        json={"email": "teacher@example.test", "role": "teacher"},
+    )
+    assert invitation_response.status_code == 201
+    invitation = invitation_response.json()
+    assert invitation["role"] == "teacher"
+    assert invitation["token"]
+
+    with session_factory() as db:
+        stored = db.get(UserInvitation, UUID(invitation["invitation_id"]))
+        assert stored is not None
+        assert stored.token_hash != invitation["token"]
+        assert len(stored.token_hash) == 64
+
+    duplicate = client.post(
+        f"/api/v1/institutions/{institution_id}/invitations",
+        headers=headers,
+        json={"email": "teacher@example.test", "role": "teacher"},
+    )
+    assert duplicate.status_code == 409
+
+    accepted = client.post(
+        "/api/v1/auth/invitations/accept",
+        json={
+            "invitation_token": invitation["token"],
+            "email": "TEACHER@example.test",
+            "full_name": "معلم تجريبي",
+            "password": "teacher-long-password",
+        },
+    )
+    assert accepted.status_code == 201
+    assert accepted.json()["token_type"] == "bearer"
+
+    replay = client.post(
+        "/api/v1/auth/invitations/accept",
+        json={
+            "invitation_token": invitation["token"],
+            "email": "teacher@example.test",
+            "full_name": "معلم تجريبي",
+            "password": "teacher-long-password",
+        },
+    )
+    assert replay.status_code == 400
+
+    teacher_headers = {"Authorization": f"Bearer {accepted.json()['access_token']}"}
+    teacher_me = client.get("/api/v1/auth/me", headers=teacher_headers)
+    assert teacher_me.status_code == 200
+    assert teacher_me.json()["memberships"] == [
+        {"institution_id": institution_id, "role": "teacher"}
+    ]
+
+
+def test_invitation_is_bound_to_email_and_expiry(test_client) -> None:
+    client, session_factory = test_client
+    admin_tokens = _bootstrap(client).json()
+    headers = {"Authorization": f"Bearer {admin_tokens['access_token']}"}
+    institution_id = _institution_id(client, admin_tokens["access_token"])
+    created = client.post(
+        f"/api/v1/institutions/{institution_id}/invitations",
+        headers=headers,
+        json={"email": "registrar@example.test", "role": "registrar"},
+    )
+    assert created.status_code == 201
+    invitation = created.json()
+
+    wrong_email = client.post(
+        "/api/v1/auth/invitations/accept",
+        json={
+            "invitation_token": invitation["token"],
+            "email": "other@example.test",
+            "full_name": "Registrar User",
+            "password": "registrar-long-password",
+        },
+    )
+    assert wrong_email.status_code == 400
+
+    with session_factory() as db:
+        stored = db.get(UserInvitation, UUID(invitation["invitation_id"]))
+        assert stored is not None
+        stored.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        db.commit()
+
+    expired = client.post(
+        "/api/v1/auth/invitations/accept",
+        json={
+            "invitation_token": invitation["token"],
+            "email": "registrar@example.test",
+            "full_name": "Registrar User",
+            "password": "registrar-long-password",
+        },
+    )
+    assert expired.status_code == 400
+
+
+def test_member_management_keeps_one_active_institution_admin(test_client) -> None:
+    client, session_factory = test_client
+    admin_tokens = _bootstrap(client).json()
+    headers = {"Authorization": f"Bearer {admin_tokens['access_token']}"}
+    institution_id = _institution_id(client, admin_tokens["access_token"])
+
+    with session_factory() as db:
+        second_user = User(
+            email="second-admin@example.test",
+            full_name="Second Admin",
+            password_hash="test-only-hash",
+        )
+        db.add(second_user)
+        db.commit()
+
+    added = client.post(
+        f"/api/v1/institutions/{institution_id}/members",
+        headers=headers,
+        json={"email": "second-admin@example.test", "role": "school_admin"},
+    )
+    assert added.status_code == 201
+    second_membership_id = added.json()["membership_id"]
+
+    promoted = client.patch(
+        f"/api/v1/institutions/{institution_id}/members/{second_membership_id}",
+        headers=headers,
+        json={"role": "institution_admin"},
+    )
+    assert promoted.status_code == 200
+
+    original_me = client.get("/api/v1/auth/me", headers=headers).json()
+    original_membership_id = original_me["memberships"][0]["institution_id"]
+    with session_factory() as db:
+        original = db.scalar(
+            select(InstitutionMembership).where(
+                InstitutionMembership.institution_id == UUID(institution_id),
+                InstitutionMembership.user_id == UUID(original_me["id"]),
+            )
+        )
+        assert original is not None
+        original_membership_id = original.id
+
+    demoted = client.patch(
+        f"/api/v1/institutions/{institution_id}/members/{original_membership_id}",
+        headers=headers,
+        json={"role": "school_admin"},
+    )
+    assert demoted.status_code == 200
+
+    final_admin_removal = client.patch(
+        f"/api/v1/institutions/{institution_id}/members/{second_membership_id}",
+        headers=headers,
+        json={"status": "inactive"},
+    )
+    assert final_admin_removal.status_code == 409
+
+    members = client.get(f"/api/v1/institutions/{institution_id}/members", headers=headers)
+    assert members.status_code == 200
+    assert len(members.json()) == 2
