@@ -94,7 +94,10 @@ def test_login_me_and_institution_tenant_scope(test_client) -> None:
     assert context.status_code == 200
     assert context.json()["role"] == "institution_admin"
 
-    unrelated = client.get(f"/api/v1/institutions/{uuid4()}/context", headers=headers)
+    unrelated = client.get(
+        f"/api/v1/institutions/{uuid4()}/context",
+        headers=headers,
+    )
     assert unrelated.status_code == 404
 
 
