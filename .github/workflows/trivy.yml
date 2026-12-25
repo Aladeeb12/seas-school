@@ -1,0 +1,44 @@
+name: Trivy Security Scan
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+    paths: ["backend/**", "infra/**", ".github/workflows/trivy.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["backend/**", "infra/**", ".github/workflows/trivy.yml"]
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  filesystem-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan backend filesystem dependencies and configuration
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: backend
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+      - name: Build the self-hosted API container
+        run: docker build --pull --tag seas-school-api:ci --file backend/Dockerfile backend
+      - name: Scan the built container image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: seas-school-api:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
