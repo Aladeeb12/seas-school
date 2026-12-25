@@ -1,142 +1,517 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/theme/seas_theme.dart';
+import '../domain/academic_permissions.dart';
 
 class AcademicStructureScreen extends StatefulWidget {
-  const AcademicStructureScreen({required this.institutionId, required this.roles, super.key});
+  const AcademicStructureScreen({
+    required this.institutionId,
+    required this.roles,
+    super.key,
+  });
+
   final String institutionId;
   final Set<String> roles;
+
   @override
   State<AcademicStructureScreen> createState() => _AcademicStructureScreenState();
 }
 
 class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
-  SupabaseClient get db => Supabase.instance.client;
-  List<Map<String, dynamic>> years = [];
-  List<Map<String, dynamic>> units = [];
-  String? yearId;
-  bool loading = true;
-  bool saving = false;
-  String? error;
-  bool get canManage => widget.roles.any((r) => {'institution_admin','school_admin','registrar'}.contains(r));
+  SupabaseClient get _db => Supabase.instance.client;
+
+  List<Map<String, dynamic>> _years = [];
+  List<Map<String, dynamic>> _units = [];
+  String? _yearId;
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  bool get _canManageYears => AcademicPermissions.canManageYears(widget.roles);
+  bool get _canManageUnits => AcademicPermissions.canManageUnits(widget.roles);
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
 
-  Future<void> load() async {
-    setState(() { loading = true; error = null; });
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
     try {
-      final rows = await db.from('academic_years').select('id,name,status')
-          .eq('institution_id', widget.institutionId).order('name', ascending: false);
+      final rows = await _db
+          .from('academic_years')
+          .select('id,name,status,starts_on,ends_on')
+          .eq('institution_id', widget.institutionId)
+          .order('starts_on', ascending: false);
       final nextYears = List<Map<String, dynamic>>.from(rows);
-      final selected = nextYears.any((r) => r['id'] == yearId)
-          ? yearId : (nextYears.isEmpty ? null : nextYears.first['id'] as String);
-      final nextUnits = selected == null ? <Map<String, dynamic>>[] :
-          List<Map<String, dynamic>>.from(await db.from('academic_units')
-            .select('id,name,unit_type,is_active').eq('institution_id', widget.institutionId)
-            .eq('academic_year_id', selected).order('name'));
+      final selectedId = nextYears.any((row) => row['id'] == _yearId)
+          ? _yearId
+          : (nextYears.isEmpty ? null : nextYears.first['id'] as String);
+      final nextUnits = await _fetchUnits(selectedId);
+
       if (!mounted) return;
-      setState(() { years = nextYears; yearId = selected; units = nextUnits; loading = false; });
+      setState(() {
+        _years = nextYears;
+        _yearId = selectedId;
+        _units = nextUnits;
+        _loading = false;
+      });
     } catch (_) {
       if (!mounted) return;
-      setState(() { loading = false; error = 'تعذر تحميل الهيكل الأكاديمي. تحقق من الاتصال والصلاحيات.'; });
+      setState(() {
+        _loading = false;
+        _error = 'تعذر تحميل الهيكل الأكاديمي. تحقق من الاتصال والصلاحيات.';
+      });
     }
   }
 
-  Future<String?> ask(String title, String label) async {
-    final controller = TextEditingController();
-    final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(controller: controller, autofocus: true, decoration: InputDecoration(labelText: label)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-        ElevatedButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('حفظ')),
-      ],
-    ));
-    controller.dispose();
-    return value == null || value.isEmpty ? null : value;
+  Future<List<Map<String, dynamic>>> _fetchUnits(String? selectedYearId) async {
+    if (selectedYearId == null) return <Map<String, dynamic>>[];
+
+    final rows = await _db
+        .from('academic_units')
+        .select('id,name,unit_type,is_active,code')
+        .eq('institution_id', widget.institutionId)
+        .eq('academic_year_id', selectedYearId)
+        .order('name');
+    return List<Map<String, dynamic>>.from(rows);
   }
 
-  Future<void> addYear() async {
-    final name = await ask('إنشاء سنة دراسية', 'مثال: 2026-2027');
-    if (name == null) return;
-    final now = DateTime.now();
-    setState(() => saving = true);
-    try {
-      final row = await db.from('academic_years').insert({
-        'institution_id': widget.institutionId, 'name': name,
-        'starts_on': DateTime(now.year, 8, 1).toIso8601String().substring(0, 10),
-        'ends_on': DateTime(now.year + 1, 6, 30).toIso8601String().substring(0, 10),
-        'status': 'planned',
-      }).select('id').single();
-      yearId = row['id'] as String;
-      await load();
-      if (mounted) message('تم إنشاء السنة الدراسية.');
-    } on PostgrestException catch (e) {
-      if (mounted) message(e.code == '23505' ? 'اسم السنة الدراسية مكرر.' : 'رفضت قاعدة البيانات العملية.');
-    } catch (_) { if (mounted) message('تعذر إنشاء السنة الدراسية.'); }
-    finally { if (mounted) setState(() => saving = false); }
-  }
+  Future<void> _selectYear(String? value) async {
+    if (value == null) return;
+    setState(() {
+      _yearId = value;
+      _loading = true;
+      _error = null;
+    });
 
-  Future<void> addUnit() async {
-    final selected = yearId;
-    if (selected == null) return;
-    final name = await ask('إضافة صف دراسي', 'اسم الصف');
-    if (name == null) return;
-    setState(() => saving = true);
     try {
-      await db.from('academic_units').insert({
-        'institution_id': widget.institutionId, 'academic_year_id': selected,
-        'unit_type': 'grade', 'name': name, 'is_active': true,
+      final nextUnits = await _fetchUnits(value);
+      if (!mounted) return;
+      setState(() {
+        _units = nextUnits;
+        _loading = false;
       });
-      await load();
-      if (mounted) message('تمت إضافة الصف.');
-    } on PostgrestException catch (e) {
-      if (mounted) message(e.code == '23505' ? 'يوجد سجل مكرر.' : e.code == '42501' ? 'ليس لديك صلاحية.' : 'رفضت قاعدة البيانات العملية.');
-    } catch (_) { if (mounted) message('تعذر إضافة الصف.'); }
-    finally { if (mounted) setState(() => saving = false); }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'تعذر تحميل الصفوف التابعة للسنة المحددة.';
+      });
+    }
   }
 
-  void message(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  Future<void> _addYear() async {
+    final draft = await _askForYear();
+    if (draft == null) return;
+
+    setState(() => _saving = true);
+    try {
+      final row = await _db
+          .from('academic_years')
+          .insert({
+            'institution_id': widget.institutionId,
+            'name': draft.name,
+            'starts_on': _dateValue(draft.startsOn),
+            'ends_on': _dateValue(draft.endsOn),
+            'status': 'planned',
+          })
+          .select('id')
+          .single();
+
+      _yearId = row['id'] as String;
+      await _load();
+      if (mounted) _showMessage('تم إنشاء السنة الدراسية.');
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        _showMessage(
+          error.code == '23505'
+              ? 'اسم السنة الدراسية مكرر.'
+              : error.code == '42501'
+                  ? 'ليس لديك صلاحية إنشاء سنة دراسية.'
+                  : 'رفضت قاعدة البيانات إنشاء السنة الدراسية.',
+        );
+      }
+    } catch (_) {
+      if (mounted) _showMessage('تعذر إنشاء السنة الدراسية.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<_AcademicYearDraft?> _askForYear() async {
+    final nameController = TextEditingController();
+    final now = DateTime.now();
+    final startYear = now.month >= 7 ? now.year : now.year - 1;
+    var startsOn = DateTime(startYear, 8, 1);
+    var endsOn = DateTime(startYear + 1, 6, 30);
+    var validationMessage = '';
+
+    final result = await showDialog<_AcademicYearDraft>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('إنشاء سنة دراسية'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: nameController,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'اسم السنة الدراسية',
+                    hintText: 'مثال: 2026-2027',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تاريخ البداية'),
+                  subtitle: Text(_dateValue(startsOn)),
+                  trailing: const Icon(Icons.calendar_month_outlined),
+                  onTap: () async {
+                    final selected = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: startsOn,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (selected != null) {
+                      setDialogState(() => startsOn = selected);
+                    }
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تاريخ النهاية'),
+                  subtitle: Text(_dateValue(endsOn)),
+                  trailing: const Icon(Icons.event_outlined),
+                  onTap: () async {
+                    final selected = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: endsOn,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (selected != null) {
+                      setDialogState(() => endsOn = selected);
+                    }
+                  },
+                ),
+                if (validationMessage.isNotEmpty)
+                  Text(
+                    validationMessage,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final name = nameController.text.trim();
+                if (name.isEmpty) {
+                  setDialogState(() => validationMessage = 'أدخل اسم السنة الدراسية.');
+                  return;
+                }
+                if (!endsOn.isAfter(startsOn)) {
+                  setDialogState(
+                    () => validationMessage = 'يجب أن يكون تاريخ النهاية بعد البداية.',
+                  );
+                  return;
+                }
+                Navigator.pop(
+                  dialogContext,
+                  _AcademicYearDraft(
+                    name: name,
+                    startsOn: startsOn,
+                    endsOn: endsOn,
+                  ),
+                );
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    nameController.dispose();
+    return result;
+  }
+
+  Future<void> _addUnit() async {
+    final selectedYearId = _yearId;
+    if (selectedYearId == null) return;
+
+    final draft = await _askForUnit();
+    if (draft == null) return;
+
+    setState(() => _saving = true);
+    try {
+      await _db.from('academic_units').insert({
+        'institution_id': widget.institutionId,
+        'academic_year_id': selectedYearId,
+        'unit_type': draft.type,
+        'name': draft.name,
+        'is_active': true,
+      });
+
+      await _selectYear(selectedYearId);
+      if (mounted) _showMessage('تمت إضافة العنصر الأكاديمي.');
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        _showMessage(
+          error.code == '23505'
+              ? 'يوجد عنصر أكاديمي بالاسم نفسه.'
+              : error.code == '42501'
+                  ? 'ليس لديك صلاحية إدارة الهيكل الأكاديمي.'
+                  : 'رفضت قاعدة البيانات العملية.',
+        );
+      }
+    } catch (_) {
+      if (mounted) _showMessage('تعذر إضافة العنصر الأكاديمي.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<_AcademicUnitDraft?> _askForUnit() async {
+    final nameController = TextEditingController();
+    var unitType = 'grade';
+    var validationMessage = '';
+
+    final result = await showDialog<_AcademicUnitDraft>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('إضافة عنصر أكاديمي'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'الاسم'),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: unitType,
+                  decoration: const InputDecoration(labelText: 'نوع العنصر'),
+                  items: const [
+                    DropdownMenuItem(value: 'stage', child: Text('مرحلة')),
+                    DropdownMenuItem(value: 'grade', child: Text('صف دراسي')),
+                    DropdownMenuItem(value: 'class', child: Text('فصل')),
+                    DropdownMenuItem(value: 'section', child: Text('شعبة')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => unitType = value);
+                    }
+                  },
+                ),
+                if (validationMessage.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      validationMessage,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final name = nameController.text.trim();
+                if (name.isEmpty) {
+                  setDialogState(() => validationMessage = 'أدخل اسم العنصر الأكاديمي.');
+                  return;
+                }
+                Navigator.pop(
+                  dialogContext,
+                  _AcademicUnitDraft(name: name, type: unitType),
+                );
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    nameController.dispose();
+    return result;
+  }
+
+  void _showMessage(String value) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(value)),
+    );
+  }
+
+  String _dateValue(DateTime value) => value.toIso8601String().substring(0, 10);
+
+  String _unitTypeLabel(String value) => switch (value) {
+        'stage' => 'مرحلة',
+        'grade' => 'صف دراسي',
+        'class' => 'فصل',
+        'section' => 'شعبة',
+        _ => 'عنصر أكاديمي',
+      };
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-    Padding(
-      padding: const EdgeInsets.all(20),
-      child: Row(children: [
-        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('الهيكل الأكاديمي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: SeasColors.navy)),
-          Text('إدارة السنوات الدراسية والصفوف والمراحل.'),
-        ])),
-        IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
-        if (canManage) OutlinedButton(onPressed: saving ? null : addYear, child: const Text('سنة جديدة')),
-        const SizedBox(width: 8),
-        if (canManage) ElevatedButton(onPressed: saving || yearId == null ? null : addUnit, child: const Text('إضافة صف')),
-      ]),
-    ),
-    const Divider(height: 1),
-    Expanded(child: loading ? const Center(child: CircularProgressIndicator()) :
-      error != null ? Center(child: Text(error!)) :
-      years.isEmpty ? Center(child: Text(canManage ? 'أنشئ السنة الدراسية الأولى للبدء.' : 'لا توجد سنوات دراسية.')) :
-      ListView(padding: const EdgeInsets.all(24), children: [
-        DropdownButtonFormField<String>(
-          initialValue: yearId,
-          decoration: const InputDecoration(labelText: 'السنة الدراسية'),
-          items: years.map((y) => DropdownMenuItem<String>(
-            value: y['id'] as String, child: Text((y['name'] as String) + ' • ' + (y['status'] as String)),
-          )).toList(),
-          onChanged: (v) async { setState(() { yearId = v; loading = true; }); await load(); },
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'الهيكل الأكاديمي',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: SeasColors.navy,
+                      ),
+                    ),
+                    Text('إدارة السنوات الدراسية والمراحل والصفوف والفصول والشعب.'),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: _loading || _saving ? null : _load,
+                icon: const Icon(Icons.refresh),
+                tooltip: 'تحديث',
+              ),
+              if (_canManageYears)
+                OutlinedButton(
+                  onPressed: _saving ? null : _addYear,
+                  child: const Text('سنة جديدة'),
+                ),
+              const SizedBox(width: 8),
+              if (_canManageUnits)
+                ElevatedButton(
+                  onPressed: _saving || _yearId == null ? null : _addUnit,
+                  child: const Text('إضافة عنصر'),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: 16),
-        Text('الصفوف والمراحل: ' + units.length.toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        if (units.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('لا توجد صفوف في هذه السنة.')),
-        ...units.map((u) => Card(child: ListTile(
-          leading: const Icon(Icons.account_tree_outlined, color: SeasColors.teal),
-          title: Text(u['name'] as String),
-          subtitle: Text(u['unit_type'] as String),
-          trailing: Chip(label: Text(u['is_active'] == true ? 'نشط' : 'متوقف')),
-        ))),
-      ]),
-    ),
-  ]);
+        const Divider(height: 1),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+                  ? Center(child: Text(_error!))
+                  : _years.isEmpty
+                      ? Center(
+                          child: Text(
+                            _canManageYears
+                                ? 'أنشئ السنة الدراسية الأولى للبدء.'
+                                : 'لا توجد سنوات دراسية.',
+                          ),
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.all(24),
+                          children: [
+                            DropdownButtonFormField<String>(
+                              initialValue: _yearId,
+                              decoration: const InputDecoration(
+                                labelText: 'السنة الدراسية',
+                              ),
+                              items: _years
+                                  .map(
+                                    (year) => DropdownMenuItem<String>(
+                                      value: year['id'] as String,
+                                      child: Text(
+                                        '\${year['name']} • \${year['status']}',
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: _selectYear,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'العناصر الأكاديمية: \${_units.length}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                              ),
+                            ),
+                            if (_units.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Text('لا توجد عناصر أكاديمية في هذه السنة.'),
+                              ),
+                            ..._units.map(
+                              (unit) => Card(
+                                child: ListTile(
+                                  leading: const Icon(
+                                    Icons.account_tree_outlined,
+                                    color: SeasColors.teal,
+                                  ),
+                                  title: Text(unit['name'] as String),
+                                  subtitle: Text(
+                                    _unitTypeLabel(unit['unit_type'] as String),
+                                  ),
+                                  trailing: Chip(
+                                    label: Text(
+                                      unit['is_active'] == true ? 'نشط' : 'متوقف',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AcademicYearDraft {
+  const _AcademicYearDraft({
+    required this.name,
+    required this.startsOn,
+    required this.endsOn,
+  });
+
+  final String name;
+  final DateTime startsOn;
+  final DateTime endsOn;
+}
+
+class _AcademicUnitDraft {
+  const _AcademicUnitDraft({required this.name, required this.type});
+
+  final String name;
+  final String type;
 }
