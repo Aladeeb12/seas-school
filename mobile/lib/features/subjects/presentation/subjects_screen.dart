@@ -162,7 +162,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
           .from('subjects')
           .update({'is_active': active})
           .eq('institution_id', widget.institutionId)
-          .eq('id', subject['id']);
+          .eq('id', subject['id'] as String);
       await _load();
       if (mounted) {
         _message(

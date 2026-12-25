@@ -477,7 +477,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
 
     setState(() => _busy = true);
     try {
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'create_question_item',
         params: {
           'p_institution_id': widget.institutionId,
@@ -535,7 +535,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
           .from('question_items')
           .update({'status': 'archived'})
           .eq('institution_id', widget.institutionId)
-          .eq('id', question['id']);
+          .eq('id', question['id'] as String);
       await _loadQuestions(_bankId);
       if (mounted) { _message('تمت أرشفة السؤال.'); }
     } on PostgrestException catch (_) {
@@ -573,7 +573,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
           .from('question_banks')
           .update({'status': 'archived'})
           .eq('institution_id', widget.institutionId)
-          .eq('id', bank['id']);
+          .eq('id', bank['id'] as String);
       await _load();
       if (mounted) { _message('تمت أرشفة البنك.'); }
     } on PostgrestException catch (_) {

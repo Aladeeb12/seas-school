@@ -325,7 +325,7 @@ class _ExamsScreenState extends State<ExamsScreen> {
 
     setState(() => _busy = true);
     try {
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'create_exam_from_bank_questions',
         params: {
           'p_institution_id': widget.institutionId,
@@ -376,7 +376,7 @@ class _ExamsScreenState extends State<ExamsScreen> {
         return null;
       }
       final selected = <String>{};
-      return showDialog<List<String>>(
+      return await showDialog<List<String>>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
@@ -459,7 +459,7 @@ class _ExamsScreenState extends State<ExamsScreen> {
     if (_busy) { return; }
     setState(() => _busy = true);
     try {
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'transition_exam_status',
         params: {
           'p_institution_id': widget.institutionId,

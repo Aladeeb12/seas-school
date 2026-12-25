@@ -436,7 +436,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
 
     setState(() => _busy = true);
     try {
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'set_assignment_status',
         params: {
           'p_institution_id': widget.institutionId,
@@ -534,7 +534,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
     if (userId == null) { return; }
     setState(() => _busy = true);
     try {
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'grade_assignment_submission',
         params: {
           'p_institution_id': widget.institutionId,
