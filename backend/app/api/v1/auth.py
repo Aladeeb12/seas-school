@@ -246,6 +246,45 @@ def accept_invitation(
         ) from None
 
 
+def _get_or_create_login_attempt(
+    db: Session,
+    key_hash: str,
+    now: datetime,
+) -> AuthLoginAttempt:
+    attempt = db.scalar(
+        select(AuthLoginAttempt)
+        .where(AuthLoginAttempt.key_hash == key_hash)
+        .with_for_update()
+    )
+    if attempt is not None:
+        return attempt
+
+    candidate = AuthLoginAttempt(
+        key_hash=key_hash,
+        failed_attempts=0,
+        window_started_at=now,
+        updated_at=now,
+    )
+    try:
+        with db.begin_nested():
+            db.add(candidate)
+            db.flush()
+        return candidate
+    except IntegrityError:
+        # A parallel first request may have created the same rate-limit row.
+        attempt = db.scalar(
+            select(AuthLoginAttempt)
+            .where(AuthLoginAttempt.key_hash == key_hash)
+            .with_for_update()
+        )
+        if attempt is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Login protection is temporarily unavailable.",
+            ) from None
+        return attempt
+
+
 @router.post("/login", response_model=TokenResponse)
 def login(
     payload: LoginRequest,
@@ -255,23 +294,25 @@ def login(
 ) -> TokenResponse:
     now = datetime.now(UTC)
     remote_address = request.client.host if request.client is not None else "unknown"
-    attempt_key = hash_refresh_token(f"login:{payload.email}:{remote_address}")
-    attempt = db.scalar(
-        select(AuthLoginAttempt)
-        .where(AuthLoginAttempt.key_hash == attempt_key)
-        .with_for_update()
-    )
-
-    if attempt is None:
-        attempt = AuthLoginAttempt(
-            key_hash=attempt_key,
-            failed_attempts=0,
-            window_started_at=now,
-            updated_at=now,
+    # Separate email and source-address buckets prevent simple IP rotation and
+    # prevent a single email from being attacked from many addresses.
+    keys = sorted(
+        (
+            (
+                hash_refresh_token(f"login-email:{payload.email}"),
+                settings.login_max_attempts,
+            ),
+            (
+                hash_refresh_token(f"login-ip:{remote_address}"),
+                settings.login_ip_max_attempts,
+            ),
         )
-        db.add(attempt)
-        db.flush()
-    else:
+    )
+    attempts: list[tuple[AuthLoginAttempt, int]] = []
+    retry_after_values: list[int] = []
+
+    for key_hash, max_attempts in keys:
+        attempt = _get_or_create_login_attempt(db, key_hash, now)
         window_start = attempt.window_started_at
         if window_start.tzinfo is None:
             window_start = window_start.replace(tzinfo=UTC)
@@ -280,20 +321,25 @@ def login(
             locked_until = locked_until.replace(tzinfo=UTC)
 
         if locked_until is not None and locked_until > now:
-            retry_after = max(1, int((locked_until - now).total_seconds()))
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many failed login attempts. Try again later.",
-                headers={"Retry-After": str(retry_after)},
+            retry_after_values.append(
+                max(1, int((locked_until - now).total_seconds()))
             )
-
-        window_expired = (
+        elif (
             now - window_start
-        ) >= timedelta(minutes=settings.login_window_minutes)
-        if window_expired or locked_until is not None:
+        ) >= timedelta(minutes=settings.login_window_minutes) or locked_until is not None:
             attempt.failed_attempts = 0
             attempt.window_started_at = now
             attempt.locked_until = None
+
+        attempts.append((attempt, max_attempts))
+
+    if retry_after_values:
+        retry_after = max(retry_after_values)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
     user = db.scalar(select(User).where(User.email == payload.email))
     if (
@@ -301,29 +347,32 @@ def login(
         or not user.is_active
         or not verify_password(payload.password, user.password_hash)
     ):
-        attempt.failed_attempts += 1
-        attempt.updated_at = now
-        if attempt.failed_attempts >= settings.login_max_attempts:
-            attempt.locked_until = now + timedelta(minutes=settings.login_lock_minutes)
-            db.commit()
+        locked_for: list[int] = []
+        for attempt, max_attempts in attempts:
+            attempt.failed_attempts += 1
+            attempt.updated_at = now
+            if attempt.failed_attempts >= max_attempts:
+                attempt.locked_until = now + timedelta(minutes=settings.login_lock_minutes)
+                locked_for.append(settings.login_lock_minutes * 60)
+        db.commit()
+        if locked_for:
+            retry_after = max(locked_for)
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Too many failed login attempts. Try again later.",
-                headers={
-                    "Retry-After": str(settings.login_lock_minutes * 60),
-                },
+                headers={"Retry-After": str(retry_after)},
             )
-        db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    attempt.failed_attempts = 0
-    attempt.window_started_at = now
-    attempt.locked_until = None
-    attempt.updated_at = now
+    for attempt, _ in attempts:
+        attempt.failed_attempts = 0
+        attempt.window_started_at = now
+        attempt.locked_until = None
+        attempt.updated_at = now
     tokens = _issue_session(db, user, settings)
     db.commit()
     return tokens
