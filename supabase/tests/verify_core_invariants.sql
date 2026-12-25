@@ -74,6 +74,20 @@ begin
   if to_regprocedure('private.sync_guardian_profile_from_membership()') is null then
     raise exception 'Guardian membership profile synchronization function is missing';
   end if;
+  if to_regprocedure('public.list_linkable_guardians(uuid)') is null
+     or to_regprocedure('public.link_student_guardian(uuid,uuid,uuid,text,boolean)') is null
+     or to_regprocedure('public.unlink_student_guardian(uuid,uuid)') is null then
+    raise exception 'Guardian relationship RPCs are missing';
+  end if;
+  if has_table_privilege('authenticated','public.guardian_profiles','INSERT')
+     or has_table_privilege('authenticated','public.guardian_profiles','UPDATE')
+     or has_table_privilege('authenticated','public.guardian_profiles','DELETE')
+     or has_table_privilege('authenticated','public.student_guardians','INSERT')
+     or has_table_privilege('authenticated','public.student_guardians','UPDATE')
+     or has_table_privilege('authenticated','public.student_guardians','DELETE')
+     or not has_table_privilege('authenticated','public.student_guardians','SELECT') then
+    raise exception 'Guardian relationships must be managed through validated RPCs.';
+  end if;
   if not has_column_privilege('authenticated','public.guardian_profiles','status','SELECT')
      or not has_column_privilege('authenticated','public.student_guardians','is_active','SELECT') then
     raise exception 'Guardian profile/link lifecycle columns are missing.';
