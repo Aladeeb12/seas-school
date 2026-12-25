@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/seas_theme.dart';
+import 'guardian_links_dialog.dart';
 
 class StudentsScreen extends StatefulWidget {
   const StudentsScreen({required this.institutionId, super.key});
@@ -175,7 +176,26 @@ class _StudentsScreenState extends State<StudentsScreen> {
             ),
             title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('الرقم الأكاديمي: $number'),
-            trailing: Chip(label: Text(_statusText(status))),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Chip(label: Text(_statusText(status))),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'أولياء الأمور',
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => GuardianLinksDialog(
+                        institutionId: widget.institutionId,
+                        student: student,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.family_restroom_outlined),
+                ),
+              ],
+            ),
           ),
         );
       },
