@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     refresh_token_days: int = 30
     invitation_expiry_days: int = 7
     login_max_attempts: int = 5
+    login_ip_max_attempts: int = 25
     login_window_minutes: int = 15
     login_lock_minutes: int = 15
     bootstrap_token: str = ""
@@ -33,6 +34,7 @@ class Settings(BaseSettings):
             or self.refresh_token_days < 1
             or self.invitation_expiry_days < 1
             or self.login_max_attempts < 1
+            or self.login_ip_max_attempts < 1
             or self.login_window_minutes < 1
             or self.login_lock_minutes < 1
         ):
