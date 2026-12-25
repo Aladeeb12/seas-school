@@ -164,6 +164,15 @@ def bootstrap(
                 status="active",
             )
         )
+        record_institution_event(
+            db,
+            institution.id,
+            user.id,
+            "institution.created",
+            "institution",
+            str(institution.id),
+            {"name": institution.name, "slug": institution.slug},
+        )
         state.completed = True
         state.completed_at = datetime.now(UTC)
         tokens = _issue_session(db, user, settings)
@@ -236,6 +245,15 @@ def accept_invitation(
             )
         )
         invitation.accepted_at = now
+        record_institution_event(
+            db,
+            invitation.institution_id,
+            user.id,
+            "invitation.accepted",
+            "membership",
+            str(invitation.id),
+            {"email": user.email, "role": invitation.role},
+        )
         tokens = _issue_session(db, user, settings)
         db.commit()
         return tokens
