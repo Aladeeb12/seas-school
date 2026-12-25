@@ -175,6 +175,10 @@ create table public.question_options (
 create unique index question_options_one_correct_idx
   on public.question_options(institution_id,question_id) where is_correct;
 
+-- Composite key required for institution-scoped foreign keys from OMR answer marks.
+alter table public.exam_questions
+  add constraint exam_questions_institution_id_id_uq unique (institution_id,id);
+
 alter table public.exam_questions
   add column source_question_id uuid,
   add column source_bank_id uuid,
