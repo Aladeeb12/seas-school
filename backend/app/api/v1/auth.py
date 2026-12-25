@@ -251,7 +251,7 @@ def accept_invitation(
             invitation.institution_id,
             user.id,
             "invitation.accepted",
-            "membership",
+            "invitation",
             str(invitation.id),
             {"email": user.email, "role": invitation.role},
         )
