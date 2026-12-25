@@ -318,9 +318,7 @@ def test_member_management_keeps_one_active_institution_admin(test_client) -> No
         },
     )
     assert second_admin_login.status_code == 200
-    second_admin_headers = {
-        "Authorization": f"Bearer {second_admin_login.json()['access_token']}"
-    }
+    second_admin_headers = {"Authorization": f"Bearer {second_admin_login.json()['access_token']}"}
 
     final_admin_removal = client.patch(
         f"/api/v1/institutions/{institution_id}/members/{second_membership_id}",
