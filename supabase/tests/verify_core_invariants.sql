@@ -131,8 +131,10 @@ begin
      or has_table_privilege('authenticated','public.question_options','INSERT')
      or has_table_privilege('authenticated','public.question_options','UPDATE')
      or has_table_privilege('authenticated','public.question_options','DELETE')
+     or has_table_privilege('authenticated','public.question_banks','UPDATE')
      or has_table_privilege('authenticated','public.question_banks','DELETE')
-     or not has_column_privilege('authenticated','public.question_items','status','UPDATE') then
+     or not has_column_privilege('authenticated','public.question_items','status','UPDATE')
+     or not has_column_privilege('authenticated','public.question_banks','status','UPDATE') then
     raise exception 'Question bank privileges must enforce atomic creation and soft archival.';
   end if;
 

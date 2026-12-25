@@ -56,7 +56,7 @@ begin
   if v_actor is null then
     raise exception 'AUTHENTICATION_REQUIRED: sign in before adding a question.';
   end if;
-  if p_question_type not in ('multiple_choice','true_false') then
+  if coalesce(p_question_type,'') not in ('multiple_choice','true_false') then
     raise exception 'INVALID_QUESTION_TYPE: only multiple choice and true/false are supported.';
   end if;
   if p_prompt is null or length(trim(p_prompt)) not between 1 and 4000 then
@@ -65,13 +65,13 @@ begin
   if p_points is null or p_points <= 0 or p_points > 1000 then
     raise exception 'INVALID_QUESTION_POINTS: points must be greater than zero and at most 1000.';
   end if;
-  if p_difficulty not in ('easy','medium','hard') then
+  if coalesce(p_difficulty,'') not in ('easy','medium','hard') then
     raise exception 'INVALID_QUESTION_DIFFICULTY: choose easy, medium or hard.';
   end if;
   if p_explanation is not null and length(p_explanation)>4000 then
     raise exception 'EXPLANATION_TOO_LONG: explanation cannot exceed 4000 characters.';
   end if;
-  if jsonb_typeof(p_options)<>'array' then
+  if coalesce(jsonb_typeof(p_options),'')<>'array' then
     raise exception 'INVALID_QUESTION_OPTIONS: options must be a JSON array.';
   end if;
 
@@ -178,7 +178,7 @@ revoke insert,update,delete on public.question_options from anon,authenticated;
 revoke delete on public.question_banks from anon,authenticated;
 revoke update on public.question_items from anon,authenticated;
 grant update(status) on public.question_items to authenticated;
-grant update(name,description,visibility,status) on public.question_banks to authenticated;
+
 
 revoke all on function public.create_question_item(uuid,uuid,text,text,numeric,text,text,jsonb)
   from public,anon;
@@ -187,5 +187,3 @@ grant execute on function public.create_question_item(uuid,uuid,text,text,numeri
 
 revoke all on function private.ensure_teacher_assignment(uuid,uuid,uuid,uuid,uuid)
   from public,anon,authenticated;
-grant execute on function private.ensure_teacher_assignment(uuid,uuid,uuid,uuid,uuid)
-  to authenticated;

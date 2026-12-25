@@ -590,7 +590,8 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedBank = _banks.where((bank) => bank['id'] == _bankId).firstOrNull;
+    final selectedBanks = _banks.where((bank) => bank['id'] == _bankId).toList();
+    final selectedBank = selectedBanks.isEmpty ? null : selectedBanks.first;
     return Column(
       children: [
         Padding(
