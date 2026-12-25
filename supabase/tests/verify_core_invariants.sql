@@ -84,6 +84,19 @@ begin
     raise exception 'OMR/exam student enrollment scope trigger is missing';
   end if;
 
+  if to_regprocedure('public.apply_default_fees_to_enrolled_students(uuid,uuid)') is null then
+    raise exception 'Bulk default fee assessment RPC is missing';
+  end if;
+  if to_regprocedure('public.record_fee_payment(uuid,uuid,numeric,text,text,text)') is null then
+    raise exception 'Serialized fee payment RPC is missing';
+  end if;
+  if to_regprocedure('public.reverse_fee_payment(uuid,uuid,text,text)') is null then
+    raise exception 'Fee payment reversal RPC is missing';
+  end if;
+  if has_table_privilege('authenticated','public.fee_payments','INSERT') then
+    raise exception 'Direct fee payment inserts must be revoked; use the serialized RPC.';
+  end if;
+
   -- Synthetic identity fixture only; this inserts no real student or guardian data.
   insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
   values (v_uid,'authenticated','authenticated','guardian-fixture@seas.invalid','',now(),now(),now())
