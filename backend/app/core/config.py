@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     jwt_issuer: str = "seas-school-self-hosted"
     access_token_minutes: int = 30
     refresh_token_days: int = 30
+    invitation_expiry_days: int = 7
     bootstrap_token: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
