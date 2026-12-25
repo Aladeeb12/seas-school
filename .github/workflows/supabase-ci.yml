@@ -1,0 +1,44 @@
+name: Supabase Database and RLS CI
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+    paths: ["supabase/**", ".github/workflows/supabase-ci.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/supabase-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations-and-rls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start disposable Supabase stack
+        run: supabase start
+      - name: Apply all migrations to local database
+        run: supabase db reset
+      - name: Verify schema, RLS and guardian isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status --output env)"
+          if [[ -z "${DB_URL:-}" ]]; then
+            echo "Local Supabase DB_URL was not exported." >&2
+            exit 1
+          fi
+          psql "$DB_URL" -X --set ON_ERROR_STOP=1 --file supabase/tests/verify_core_invariants.sql
+          unset DB_URL ANON_KEY SERVICE_ROLE_KEY JWT_SECRET PUBLISHABLE_KEY SECRET_KEY
+      - if: always()
+        run: supabase stop --no-backup

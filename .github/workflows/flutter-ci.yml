@@ -1,0 +1,147 @@
+name: Flutter CI
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+    paths: ["mobile/**", ".github/workflows/flutter-ci.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/flutter-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Analyze, test and Android debug APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android and Windows platform scaffolding
+        run: flutter create --platforms=android,windows --project-name seas_mobile --org edu.seas .
+      - name: Resolve dependencies and generate Drift
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Format, analyze and test
+        run: |
+          dart format lib test
+          flutter analyze --fatal-infos
+          flutter test --reporter expanded
+      - name: Build Android debug APK
+        run: flutter build apk --debug --build-number=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seas-school-android-debug-${{ github.run_number }}
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  android-upgrade:
+    name: Android in-place update smoke test
+    runs-on: ubuntu-latest
+    needs: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform
+        working-directory: mobile
+        run: flutter create --platforms=android --project-name seas_mobile --org edu.seas .
+      - name: Resolve dependencies and generate Drift
+        working-directory: mobile
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            set -euo pipefail
+            cd mobile
+            flutter build apk --debug --build-name=0.9.0 --build-number=1
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            adb shell run-as edu.seas.seas_mobile mkdir -p files/seas-school
+            adb shell run-as edu.seas.seas_mobile sh -c "echo preserved > files/seas-school/upgrade-sentinel.txt"
+            flutter build apk --debug --build-name=1.0.0 --build-number=2
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
+            test "$(adb shell run-as edu.seas.seas_mobile cat files/seas-school/upgrade-sentinel.txt | tr -d '\r')" = "preserved"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seas-school-android-upgrade-tested-${{ github.run_number }}
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Build and test Windows installer upgrade
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Windows platform
+        run: flutter create --platforms=windows --project-name seas_mobile --org edu.seas .
+      - name: Resolve dependencies and generate Drift
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+      - name: Format, analyze and test
+        run: |
+          dart format lib test
+          flutter analyze --fatal-infos
+          flutter test --reporter expanded
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build and install previous version
+        shell: pwsh
+        run: |
+          flutter build windows --release --build-name=0.9.0 --build-number=1
+          $compiler = Get-ChildItem 'C:\Program Files (x86)\Inno Setup' -Filter ISCC.exe -Recurse | Select-Object -First 1
+          if (-not $compiler) { throw 'Inno Setup compiler not found.' }
+          & $compiler.FullName /DAppVersion=0.9.0 ..\installer\windows\seas-school.iss
+          $oldInstaller = Resolve-Path '..\installer\windows\output\SEAS-School-Setup-0.9.0.exe'
+          Start-Process -FilePath $oldInstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+      - name: Build and upgrade to current version
+        shell: pwsh
+        run: |
+          $dataDir = Join-Path $env:APPDATA 'SEAS School'
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+          $sentinel = Join-Path $dataDir 'upgrade-sentinel.txt'
+          Set-Content -Path $sentinel -Value 'preserved'
+          flutter build windows --release --build-name=1.0.0 --build-number=${{ github.run_number }}
+          $compiler = Get-ChildItem 'C:\Program Files (x86)\Inno Setup' -Filter ISCC.exe -Recurse | Select-Object -First 1
+          & $compiler.FullName /DAppVersion=1.0.0 ..\installer\windows\seas-school.iss
+          $newInstaller = Resolve-Path '..\installer\windows\output\SEAS-School-Setup-1.0.0.exe'
+          Start-Process -FilePath $newInstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          if ((Get-Content $sentinel -Raw).Trim() -ne 'preserved') { throw 'User data was lost during Windows upgrade.' }
+          $entries = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -eq 'SEAS School' })
+          if ($entries.Count -ne 1) { throw "Expected one uninstall entry, found $($entries.Count)." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seas-school-windows-installer-${{ github.run_number }}
+          path: installer/windows/output/SEAS-School-Setup-1.0.0.exe
+          if-no-files-found: error
+          retention-days: 14

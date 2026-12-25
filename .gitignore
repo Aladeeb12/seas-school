@@ -1,0 +1,48 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.freezed.dart
+*.g.dart
+# Android / IDE
+**/.gradle/
+**/local.properties
+**/key.properties
+**/*.jks
+**/*.keystore
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+# Python / local configuration
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+# Databases, backups, secrets, generated output
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+backups/
+secrets/
+*.pem
+*.p12
+*.pfx
+*.mobileprovision
+*.cer
+*.crt
+*.log

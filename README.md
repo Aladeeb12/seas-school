@@ -2,58 +2,93 @@
 
 **نظام إدارة تعليمية متكامل** للمؤسسات التعليمية، يجمع الإدارة الأكاديمية وشؤون الطلاب والمعلمين والرسوم والحضور والامتحانات والتصحيح الآلي OMR والتقارير والتواصل في منصة واحدة.
 
-> هذا المستودع هو خط التطوير المستقل الجديد لـ SEAS School. لا يعتمد على مستودع SEAS القديم ولا يغيّر محتوياته.
+هذا مستودع تطوير مستقل عن [SEAS القديم](https://github.com/Aladeeb12/SEAS). لا يغيّر هذا المشروع مستودع SEAS القديم أو قواعد إنتاجه.
 
-## الرؤية
+## الهدف
 
-إنشاء منتج تعليمي متعدد المؤسسات (Multi-Tenant)، قابل للتشغيل على Android وWindows، مع ثلاثة أوضاع تشغيل متكاملة:
+- تطبيق Flutter موحد لـ Android وWindows.
+- Cloud SaaS باستخدام Supabase.
+- نسخة Self-Hosted باستخدام FastAPI وPostgreSQL وDocker.
+- قاعدة محلية Drift/SQLite وOutbox للمزامنة والعمل دون إنترنت.
+- عزل المؤسسات والصلاحيات على مستوى الخادم وقاعدة البيانات.
+- تحديثات آمنة تحفظ قاعدة البيانات المحلية والمرفقات.
 
-1. Cloud SaaS باستخدام Supabase.
-2. Self-Hosted باستخدام FastAPI وPostgreSQL وDocker.
-3. Offline-first مع قاعدة محلية ومزامنة آمنة قابلة للاستكمال.
+## ابدأ من هنا
 
-## الوحدات المستهدفة
+- [رؤية المنتج](docs/PRODUCT_VISION.md)
+- [المعمارية](docs/ARCHITECTURE.md)
+- [مصفوفة الأدوار](docs/ROLE_MATRIX.md)
+- [معايير القبول](docs/ACCEPTANCE_CRITERIA.md)
+- [خطة التنفيذ](docs/PROJECT_PLAN.md)
+- [حالة التنفيذ الفعلية](docs/IMPLEMENTATION_STATUS.md)
+- [استراتيجية الجودة](docs/QA_STRATEGY.md)
+- [العمل دون اتصال والمزامنة](docs/OFFLINE_SYNC.md)
+- [التوقيع والتحديث](docs/RELEASE_AND_SIGNING.md)
+- [أمان GitHub](docs/GITHUB_SECURITY.md)
 
-- إدارة المنصة والمؤسسات والفروع والإعدادات.
-- الهيكل الأكاديمي والسنوات الدراسية والمراحل والصفوف والشعب والمواد.
-- ملفات الطلاب وأولياء الأمور والمعلمين والتكليفات.
-- الحضور والغياب والجداول والواجبات والتمارين.
-- بنك الأسئلة والاختبارات وقوالب أوراق الإجابة.
-- تصحيح OMR بالكاميرا والماسح الضوئي، المراجعة واعتماد النتائج.
-- الرسوم والدفعات والخصومات والإعفاءات والسياسات المالية.
-- بوابة الطالب وولي الأمر.
-- الإشعارات والتقارير والتصدير.
-- سجل التدقيق والنسخ الاحتياطي والاستعادة.
+## هيكل المستودع
 
-## مبادئ المنتج
+| المسار | المحتوى |
+|---|---|
+| `mobile/` | تطبيق Flutter ومكونات Android/Windows التي يولدها Flutter عند البناء |
+| `backend/` | FastAPI Modular Monolith للنسخة المستضافة ذاتياً |
+| `supabase/` | إعداد Supabase وترحيلات PostgreSQL وRLS واختبارات قاعدة البيانات |
+| `infra/` | Docker Compose وإعدادات التشغيل المحلي |
+| `installer/` | إعداد مثبت Windows |
+| `docs/` | الرؤية والمعمارية والمتطلبات وخطة الاختبار والتشغيل |
+| `.github/workflows/` | CI وفحوص الأمان وبناء التطبيقات |
 
-- عزل صارم لبيانات المؤسسات والفروع.
-- صلاحيات على مستوى الإجراء والنطاق، وتُفرض في الخادم وقاعدة البيانات وليس الواجهة فقط.
-- إدخال البيانات مرة واحدة وربطها عبر الوحدات.
-- الاحتفاظ بالسجل الأكاديمي والمالي التاريخي.
-- عدم فقد بيانات العمل المحلي أو Outbox عند التحديث أو انقطاع الشبكة.
-- مزامنة idempotent مع كشف التعارضات وعدم اعتبار الإرسال وحده دليلاً على اعتماد العملية.
-- إصدارات Android المستقبلية تستخدم applicationId ثابتاً وشهادة Release ثابتة.
-- تحديث Windows فوق النسخة المثبتة مع الحفاظ على البيانات.
-- لا تُعلن وظيفة مكتملة قبل نجاح اختبارات سلوكية موثقة.
+## تشغيل نسخة Flutter
 
-## البنية المستهدفة
+يتطلب Flutter SDK وDart SDK المتوافقين مع `mobile/pubspec.yaml`.
 
-- `apps/mobile`: Flutter لـ Android وWindows.
-- `backend/self_hosted`: FastAPI Modular Monolith.
-- `supabase`: migrations وRLS وEdge Functions واختبارات قاعدة البيانات.
-- `infra`: Docker وبيئة التشغيل والمراقبة والنسخ الاحتياطي.
-- `docs`: متطلبات المنتج والهندسة والأدوار والاختبارات والإصدارات.
-- `.github/workflows`: فحوص الجودة والأمان وبناء المنصات.
+```bash
+cd mobile
+flutter create --platforms=android,windows --project-name seas_mobile --org edu.seas .
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+flutter analyze --fatal-infos
+flutter test
+```
 
-## حالة التنفيذ
+هوية Android المعتمدة: `edu.seas.seas_mobile`.
 
-يبدأ هذا المستودع من خط أساس جديد. وجود ملفات أو واجهات أو مخططات لا يعني أن الوحدة جاهزة للإنتاج. راجع [خطة التنفيذ ومعايير القبول](docs/PROJECT_PLAN.md) و[حالة الإنجاز](docs/IMPLEMENTATION_STATUS.md).
+للدخول السحابي محلياً، استخدم مفتاح Supabase العام فقط:
 
-## الأمان
+```bash
+flutter run \
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_KEY
+```
 
-لا تضع مفاتيح Supabase السرية أو مفاتيح توقيع Android أو كلمات المرور أو بيانات الطلاب الحقيقية داخل Git. استخدم GitHub Secrets أو مخزن أسرار مناسباً. لا تُشغّل migrations على إنتاج حقيقي من CI.
+لا تضع `service_role` أو أي سر خادمي في التطبيق.
 
-## مبدأ العمل
+## تشغيل Self-Hosted API
 
-كل مرحلة تُنفّذ على فرع مستقل، وتُختبر، وتُراجع، ثم تُدمج فقط بعد اجتياز معايير القبول. لا تُخفّض الاختبارات لإنتاج نتيجة خضراء.
+```bash
+cd backend
+python -m venv .venv
+# فعّل البيئة الافتراضية
+pip install -e ".[dev]"
+uvicorn app.main:app --reload
+```
+
+ثم جرّب `/api/v1/health`. حالة `/api/v1/ready` تبقى غير جاهزة حتى يضاف فحص اتصال قاعدة البيانات.
+
+## تشغيل PostgreSQL وAPI عبر Docker
+
+```bash
+cp infra/.env.example infra/.env
+# غيّر POSTGRES_PASSWORD وDATABASE_URL قبل التشغيل
+docker compose --env-file infra/.env -f infra/docker-compose.yml up --build
+```
+
+هذه الحزمة Self-Hosted الأولية تشغل PostgreSQL وAPI الأساسي. ترحيلات Supabase الحالية تعتمد على مخطط Auth الخاص بـ Supabase، ولا تُطبق تلقائياً على PostgreSQL مستقل حتى ننشئ ترحيلات self-hosted مطابقة.
+
+## حالة المشروع
+
+هذا الفرع يحتوي على **تأسيس معماري وتقني قابل للبناء والتوسعة**، وليس بعد نظاماً تشغيلياً كاملاً. بعض شاشات الوحدات ما زالت تعرض بوضوح أنها قيد التنفيذ، ولا توجد بيانات مدرسية وهمية لإيهام المستخدم باكتمال الوظائف. راجع [حالة التنفيذ](docs/IMPLEMENTATION_STATUS.md).
+
+## التطوير
+
+اعمل على فرع مستقل وافتح Pull Request. لا تدمج قبل نجاح الاختبارات ومراجعة الأمان والبيانات. راجع [CONTRIBUTING.md](CONTRIBUTING.md) و[SECURITY.md](SECURITY.md).
