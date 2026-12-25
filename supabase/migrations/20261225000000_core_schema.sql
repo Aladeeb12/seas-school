@@ -204,6 +204,7 @@ create table public.student_fee_accounts (
   updated_at timestamptz not null default now(),
   foreign key (institution_id,student_id) references public.student_profiles(institution_id,id) on delete restrict,
   foreign key (institution_id,academic_year_id) references public.academic_years(institution_id,id) on delete restrict,
+  unique (institution_id,id),
   unique (institution_id,student_id,academic_year_id),
   check (discount_amount + waived_amount <= assessed_amount)
 );

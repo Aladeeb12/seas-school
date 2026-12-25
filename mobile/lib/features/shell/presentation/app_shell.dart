@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -44,7 +44,9 @@ class _AppShellState extends State<AppShell> {
     }
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
-    if (user == null) return (institutions: <_InstitutionContext>[], platformRoles: <String>[]);
+    if (user == null) {
+      return (institutions: <_InstitutionContext>[], platformRoles: <String>[]);
+    }
 
     final membershipRows = await client
         .from('institution_memberships')
@@ -330,7 +332,7 @@ class _DashboardPage extends StatelessWidget {
                             const Text('تم التحقق من عضوية المؤسسة'),
                             const SizedBox(height: 4),
                             Text(
-                              'الأدوار: ' + roles.join('، '),
+                              'الأدوار: ${roles.join('، ')}',
                               style: const TextStyle(color: SeasColors.muted),
                             ),
                           ],

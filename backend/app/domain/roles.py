@@ -52,9 +52,7 @@ ROLE_PERMISSIONS: dict[InstitutionRole, frozenset[str]] = {
             "results.assigned.view",
         }
     ),
-    InstitutionRole.FINANCE: frozenset(
-        {"finance.view", "finance.manage", "reports.finance"}
-    ),
+    InstitutionRole.FINANCE: frozenset({"finance.view", "finance.manage", "reports.finance"}),
     InstitutionRole.EXAM_OFFICER: frozenset(
         {
             "question_bank.manage",
