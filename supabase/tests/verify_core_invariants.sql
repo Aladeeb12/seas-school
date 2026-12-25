@@ -20,6 +20,10 @@ declare
   v_submission_linked uuid := 'b0000000-0000-4000-8000-000000000001';
   v_submission_unlinked uuid := 'b0000000-0000-4000-8000-000000000002';
   v_notification uuid := 'c0000000-0000-4000-8000-000000000001';
+  v_registrar_uid uuid := '10000000-0000-4000-8000-000000000003';
+  v_registration_one jsonb;
+  v_registration_two jsonb;
+  v_registered_student uuid;
   v_visible integer;
 begin
   select array_agg(c.relname order by c.relname)
@@ -242,6 +246,54 @@ begin
   select count(*) into v_visible from public.question_banks where institution_id=v_inst;
   if v_visible <> 1 then
     raise exception 'Question bank owner access failed: visible rows %, expected 1',v_visible;
+  end if;
+
+  reset role;
+
+  -- Atomic student registration: account profile + annual enrollment commit together.
+  insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
+  values (v_registrar_uid,'authenticated','authenticated','registrar-fixture@seas.invalid','',now(),now(),now())
+  on conflict (id) do nothing;
+
+  insert into public.institution_memberships(institution_id,user_id,role,status)
+  values (v_inst,v_registrar_uid,'registrar','active')
+  on conflict do nothing;
+
+  perform set_config('request.jwt.claim.sub',v_registrar_uid::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  execute 'set local role authenticated';
+
+  select public.register_student(
+    v_inst,'RLS-REG-001','Synthetic Registered Student',v_year,v_unit,
+    'test-register-student-key-0001',null,null
+  ) into v_registration_one;
+
+  select public.register_student(
+    v_inst,'RLS-REG-001','Synthetic Registered Student',v_year,v_unit,
+    'test-register-student-key-0001',null,null
+  ) into v_registration_two;
+
+  if v_registration_one->>'student_id' is distinct from v_registration_two->>'student_id'
+     or v_registration_one->>'enrollment_id' is distinct from v_registration_two->>'enrollment_id' then
+    raise exception 'Student registration idempotency failed: repeated request returned different records.';
+  end if;
+
+  v_registered_student := (v_registration_one->>'student_id')::uuid;
+
+  select count(*) into v_visible
+  from public.student_profiles
+  where institution_id=v_inst and student_number='RLS-REG-001';
+
+  if v_visible <> 1 then
+    raise exception 'Student registration created % profile rows; expected 1.',v_visible;
+  end if;
+
+  select count(*) into v_visible
+  from public.student_enrollments
+  where institution_id=v_inst and student_id=v_registered_student and academic_year_id=v_year;
+
+  if v_visible <> 1 then
+    raise exception 'Student registration created % enrollment rows; expected 1.',v_visible;
   end if;
 
   reset role;
