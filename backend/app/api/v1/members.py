@@ -179,6 +179,11 @@ def add_existing_member(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User account not found. Create an invitation for a new account.",
         )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This user account is disabled.",
+        )
 
     membership = db.scalar(
         select(InstitutionMembership)
@@ -261,10 +266,12 @@ def update_member(
         active_admins = db.scalar(
             select(func.count())
             .select_from(InstitutionMembership)
+            .join(User, User.id == InstitutionMembership.user_id)
             .where(
                 InstitutionMembership.institution_id == institution_id,
                 InstitutionMembership.role == InstitutionRole.INSTITUTION_ADMIN.value,
                 InstitutionMembership.status == "active",
+                User.is_active.is_(True),
             )
         ) or 0
         if active_admins <= 1:
