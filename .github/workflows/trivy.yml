@@ -30,3 +30,15 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+      - name: Build the self-hosted API container
+        run: docker build --pull --tag seas-school-api:ci --file backend/Dockerfile backend
+      - name: Scan the built container image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: seas-school-api:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
