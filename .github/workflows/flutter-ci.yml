@@ -116,10 +116,10 @@ jobs:
         shell: pwsh
         run: |
           flutter build windows --release --build-name=0.9.0 --build-number=1
-          $compiler = Get-ChildItem 'C:\\Program Files (x86)\\Inno Setup' -Filter ISCC.exe -Recurse | Select-Object -First 1
+          $compiler = Get-ChildItem 'C:\Program Files (x86)\\Inno Setup' -Filter ISCC.exe -Recurse | Select-Object -First 1
           if (-not $compiler) { throw 'Inno Setup compiler not found.' }
-          & $compiler.FullName /DAppVersion=0.9.0 ..\\installer\\windows\\seas-school.iss
-          $oldInstaller = Resolve-Path '..\\installer\\windows\\output\\SEAS-School-Setup-0.9.0.exe'
+          & $compiler.FullName /DAppVersion=0.9.0 ..\installer\\windows\\seas-school.iss
+          $oldInstaller = Resolve-Path '..\installer\\windows\\output\\SEAS-School-Setup-0.9.0.exe'
           Start-Process -FilePath $oldInstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
       - name: Build and upgrade to current version
         shell: pwsh
@@ -129,12 +129,12 @@ jobs:
           $sentinel = Join-Path $dataDir 'upgrade-sentinel.txt'
           Set-Content -Path $sentinel -Value 'preserved'
           flutter build windows --release --build-name=1.0.0 --build-number=${{ github.run_number }}
-          $compiler = Get-ChildItem 'C:\\Program Files (x86)\\Inno Setup' -Filter ISCC.exe -Recurse | Select-Object -First 1
-          & $compiler.FullName /DAppVersion=1.0.0 ..\\installer\\windows\\seas-school.iss
-          $newInstaller = Resolve-Path '..\\installer\\windows\\output\\SEAS-School-Setup-1.0.0.exe'
+          $compiler = Get-ChildItem 'C:\Program Files (x86)\\Inno Setup' -Filter ISCC.exe -Recurse | Select-Object -First 1
+          & $compiler.FullName /DAppVersion=1.0.0 ..\installer\\windows\\seas-school.iss
+          $newInstaller = Resolve-Path '..\installer\\windows\\output\\SEAS-School-Setup-1.0.0.exe'
           Start-Process -FilePath $newInstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           if ((Get-Content $sentinel -Raw).Trim() -ne 'preserved') { throw 'User data was lost during Windows upgrade.' }
-          $entries = @(Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue |
+          $entries = @(Get-ItemProperty 'HKLM:\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue |
             Where-Object { $_.DisplayName -eq 'SEAS School' })
           if ($entries.Count -ne 1) { throw "Expected one uninstall entry, found $($entries.Count)." }
       - uses: actions/upload-artifact@v4
