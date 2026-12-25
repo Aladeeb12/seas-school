@@ -57,6 +57,13 @@ abstract final class ModuleCatalog {
       allowedRoles: {'institution_admin'},
     ),
     ModuleDefinition(
+      id: 'subjects',
+      title: 'المواد الدراسية',
+      description: 'إعداد المواد المستخدمة في التكليفات والامتحانات.',
+      icon: Icons.menu_book_outlined,
+      allowedRoles: {'institution_admin','school_admin','teacher','exam_officer'},
+    ),
+    ModuleDefinition(
       id: 'academics',
       title: 'الهيكل الأكاديمي',
       description: 'السنوات الدراسية والمراحل والصفوف والمواد.',

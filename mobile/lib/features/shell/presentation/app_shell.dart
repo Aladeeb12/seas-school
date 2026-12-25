@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/seas_theme.dart';
 import '../../academics/presentation/academic_structure_screen.dart';
+import '../../subjects/presentation/subjects_screen.dart';
 import '../../assignments/presentation/assignments_screen.dart';
 import '../../attendance/presentation/attendance_screen.dart';
 import '../../auth/data/auth_repository.dart';
@@ -228,6 +229,8 @@ class _AppShellState extends State<AppShell> {
                               )
                             : currentModule.id == 'students'
                                 ? StudentsScreen(institutionId: activeInstitution.institutionId)
+                                : currentModule.id == 'subjects'
+                                ? SubjectsScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
                                 : currentModule.id == 'academics'
                                     ? AcademicStructureScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
                                     : currentModule.id == 'fees'
