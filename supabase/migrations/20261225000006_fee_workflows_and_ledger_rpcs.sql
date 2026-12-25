@@ -1,40 +1,6 @@
 -- Fee assessment on registration, bulk account creation and safe ledger RPCs.
-
--- Atomic student registration with idempotency and least-privilege client access.
-create table private.operation_idempotency (
-  institution_id uuid not null references public.institutions(id) on delete restrict,
-  operation_name text not null,
-  idempotency_key text not null,
-  actor_user_id uuid not null references auth.users(id) on delete restrict,
-  request_hash text not null,
-  response jsonb,
-  created_at timestamptz not null default now(),
-  primary key (institution_id,operation_name,idempotency_key)
-);
-
-revoke all on table private.operation_idempotency from public,anon,authenticated;
-
--- Student profile and annual enrollment must be written through one transaction.
-drop policy students_admin_manage on public.student_profiles;
-create policy students_admin_update on public.student_profiles
-for update to authenticated
-using (private.has_institution_role(institution_id,array['institution_admin','school_admin','registrar']))
-with check (private.has_institution_role(institution_id,array['institution_admin','school_admin','registrar']));
-create policy students_admin_delete on public.student_profiles
-for delete to authenticated
-using (private.has_institution_role(institution_id,array['institution_admin','school_admin','registrar']));
-revoke insert on public.student_profiles from authenticated;
-
-drop policy enrollments_admin_manage on public.student_enrollments;
-create policy enrollments_admin_update on public.student_enrollments
-for update to authenticated
-using (private.has_institution_role(institution_id,array['institution_admin','school_admin','registrar']))
-with check (private.has_institution_role(institution_id,array['institution_admin','school_admin','registrar']));
-create policy enrollments_admin_delete on public.student_enrollments
-for delete to authenticated
-using (private.has_institution_role(institution_id,array['institution_admin','school_admin','registrar']));
-revoke insert on public.student_enrollments from authenticated;
-
+-- This migration updates an existing RPC; base tables, idempotency storage, grants and
+-- enrollment RLS policies are created by migration 20261225000005.
 create or replace function public.register_student(
   p_institution_id uuid,
   p_student_number text,
@@ -201,12 +167,6 @@ begin
   return v_response;
 end;
 $$;
-
-revoke all on function public.register_student(uuid,text,text,uuid,uuid,text,date,uuid)
-  from public,anon;
-grant execute on function public.register_student(uuid,text,text,uuid,uuid,text,date,uuid)
-  to authenticated;
-
 
 -- Create the default fee account for current enrolled students. Existing accounts are
 -- never overwritten; repeating the operation is safe and returns only newly created rows.
