@@ -333,3 +333,52 @@ def test_member_management_keeps_one_active_institution_admin(test_client) -> No
     )
     assert members.status_code == 200
     assert len(members.json()) == 2
+
+
+def test_pending_invitation_can_be_listed_and_revoked(test_client) -> None:
+    client, _ = test_client
+    admin_tokens = _bootstrap(client).json()
+    headers = {"Authorization": f"Bearer {admin_tokens['access_token']}"}
+    institution_id = _institution_id(client, admin_tokens["access_token"])
+
+    created = client.post(
+        f"/api/v1/institutions/{institution_id}/invitations",
+        headers=headers,
+        json={"email": "cancelled@example.test", "role": "teacher"},
+    )
+    assert created.status_code == 201
+    invitation = created.json()
+
+    pending = client.get(
+        f"/api/v1/institutions/{institution_id}/invitations",
+        headers=headers,
+    )
+    assert pending.status_code == 200
+    assert [item["invitation_id"] for item in pending.json()] == [
+        invitation["invitation_id"]
+    ]
+
+    revoked = client.delete(
+        f"/api/v1/institutions/{institution_id}/invitations/{invitation['invitation_id']}",
+        headers=headers,
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["status"] == "revoked"
+
+    pending_after_revoke = client.get(
+        f"/api/v1/institutions/{institution_id}/invitations",
+        headers=headers,
+    )
+    assert pending_after_revoke.status_code == 200
+    assert pending_after_revoke.json() == []
+
+    accepted = client.post(
+        "/api/v1/auth/invitations/accept",
+        json={
+            "invitation_token": invitation["token"],
+            "email": "cancelled@example.test",
+            "full_name": "Cancelled Account",
+            "password": "cancelled-long-password",
+        },
+    )
+    assert accepted.status_code == 400
