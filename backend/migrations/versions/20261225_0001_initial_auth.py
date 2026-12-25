@@ -36,7 +36,12 @@ def upgrade() -> None:
         sa.Column("name", sa.String(length=180), nullable=False),
         sa.Column("slug", sa.String(length=80), nullable=False),
         sa.Column("is_active", sa.Boolean(), server_default=sa.text("true"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("CURRENT_TIMESTAMP"),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_institutions"),
         sa.UniqueConstraint("slug", name="uq_institutions_slug"),
     )
