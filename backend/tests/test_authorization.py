@@ -49,10 +49,7 @@ def test_membership_is_required_for_tenant_context(authorization_data) -> None:
 
 def test_role_permission_is_checked_within_the_institution(authorization_data) -> None:
     db, user, institution, membership = authorization_data
-    assert (
-        require_permission(db, user.id, institution.id, "students.manage").id
-        == membership.id
-    )
+    assert require_permission(db, user.id, institution.id, "students.manage").id == membership.id
     membership.role = "guardian"
     db.flush()
     with pytest.raises(HTTPException) as error:
