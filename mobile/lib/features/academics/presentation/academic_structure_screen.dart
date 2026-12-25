@@ -55,7 +55,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
           : (nextYears.isEmpty ? null : nextYears.first['id'] as String);
       final nextUnits = await _fetchUnits(selectedId);
 
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _years = nextYears;
         _yearId = selectedId;
@@ -63,7 +63,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _loading = false;
         _error = 'تعذر تحميل الهيكل الأكاديمي. تحقق من الاتصال والصلاحيات.';
@@ -72,7 +72,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _fetchUnits(String? selectedYearId) async {
-    if (selectedYearId == null) return <Map<String, dynamic>>[];
+    if (selectedYearId == null) { return <Map<String, dynamic>>[]; }
 
     final rows = await _db
         .from('academic_units')
@@ -84,7 +84,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
   }
 
   Future<void> _selectYear(String? value) async {
-    if (value == null) return;
+    if (value == null) { return; }
     setState(() {
       _yearId = value;
       _loading = true;
@@ -93,13 +93,13 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
 
     try {
       final nextUnits = await _fetchUnits(value);
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _units = nextUnits;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _loading = false;
         _error = 'تعذر تحميل الصفوف التابعة للسنة المحددة.';
@@ -109,7 +109,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
 
   Future<void> _addYear() async {
     final draft = await _askForYear();
-    if (draft == null) return;
+    if (draft == null) { return; }
 
     setState(() => _saving = true);
     try {
@@ -127,7 +127,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
 
       _yearId = row['id'] as String;
       await _load();
-      if (mounted) _showMessage('تم إنشاء السنة الدراسية.');
+      if (mounted) { _showMessage('تم إنشاء السنة الدراسية.'); }
     } on PostgrestException catch (error) {
       if (mounted) {
         _showMessage(
@@ -139,9 +139,9 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
         );
       }
     } catch (_) {
-      if (mounted) _showMessage('تعذر إنشاء السنة الدراسية.');
+      if (mounted) { _showMessage('تعذر إنشاء السنة الدراسية.'); }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) { setState(() => _saving = false); }
     }
   }
 
@@ -255,10 +255,10 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
 
   Future<void> _addUnit() async {
     final selectedYearId = _yearId;
-    if (selectedYearId == null) return;
+    if (selectedYearId == null) { return; }
 
     final draft = await _askForUnit();
-    if (draft == null) return;
+    if (draft == null) { return; }
 
     setState(() => _saving = true);
     try {
@@ -271,7 +271,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
       });
 
       await _selectYear(selectedYearId);
-      if (mounted) _showMessage('تمت إضافة العنصر الأكاديمي.');
+      if (mounted) { _showMessage('تمت إضافة العنصر الأكاديمي.'); }
     } on PostgrestException catch (error) {
       if (mounted) {
         _showMessage(
@@ -283,9 +283,9 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
         );
       }
     } catch (_) {
-      if (mounted) _showMessage('تعذر إضافة العنصر الأكاديمي.');
+      if (mounted) { _showMessage('تعذر إضافة العنصر الأكاديمي.'); }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) { setState(() => _saving = false); }
     }
   }
 
@@ -450,7 +450,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
                                     (year) => DropdownMenuItem<String>(
                                       value: year['id'] as String,
                                       child: Text(
-                                        '\${year['name']} • \${year['status']}',
+                                        '${year['name']} • ${year['status']}',
                                       ),
                                     ),
                                   )
@@ -459,7 +459,7 @@ class _AcademicStructureScreenState extends State<AcademicStructureScreen> {
                             ),
                             const SizedBox(height: 16),
                             Text(
-                              'العناصر الأكاديمية: \${_units.length}',
+                              'العناصر الأكاديمية: ${_units.length}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 18,
