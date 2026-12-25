@@ -213,8 +213,8 @@ begin
   end if;
 
   select count(*) into v_visible from public.notifications where institution_id=v_inst;
-  if v_visible <> 0 then
-    raise exception 'Guardian must not read staff notification source rows; visible rows %',v_visible;
+  if v_visible <> 1 then
+    raise exception 'Guardian should read only the notification explicitly addressed to them; visible rows %',v_visible;
   end if;
 
   select count(*) into v_visible from public.notification_recipients where institution_id=v_inst;
