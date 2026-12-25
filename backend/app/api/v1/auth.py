@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -20,6 +20,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models import (
+    AuthLoginAttempt,
     AuthSession,
     BootstrapState,
     Institution,
@@ -248,20 +249,81 @@ def accept_invitation(
 @router.post("/login", response_model=TokenResponse)
 def login(
     payload: LoginRequest,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
+    now = datetime.now(UTC)
+    remote_address = request.client.host if request.client is not None else "unknown"
+    attempt_key = hash_refresh_token(f"login:{payload.email}:{remote_address}")
+    attempt = db.scalar(
+        select(AuthLoginAttempt)
+        .where(AuthLoginAttempt.key_hash == attempt_key)
+        .with_for_update()
+    )
+
+    if attempt is None:
+        attempt = AuthLoginAttempt(
+            key_hash=attempt_key,
+            failed_attempts=0,
+            window_started_at=now,
+            updated_at=now,
+        )
+        db.add(attempt)
+        db.flush()
+    else:
+        window_start = attempt.window_started_at
+        if window_start.tzinfo is None:
+            window_start = window_start.replace(tzinfo=UTC)
+        locked_until = attempt.locked_until
+        if locked_until is not None and locked_until.tzinfo is None:
+            locked_until = locked_until.replace(tzinfo=UTC)
+
+        if locked_until is not None and locked_until > now:
+            retry_after = max(1, int((locked_until - now).total_seconds()))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed login attempts. Try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+        window_expired = (
+            now - window_start
+        ) >= timedelta(minutes=settings.login_window_minutes)
+        if window_expired or locked_until is not None:
+            attempt.failed_attempts = 0
+            attempt.window_started_at = now
+            attempt.locked_until = None
+
     user = db.scalar(select(User).where(User.email == payload.email))
     if (
         user is None
         or not user.is_active
         or not verify_password(payload.password, user.password_hash)
     ):
+        attempt.failed_attempts += 1
+        attempt.updated_at = now
+        if attempt.failed_attempts >= settings.login_max_attempts:
+            attempt.locked_until = now + timedelta(minutes=settings.login_lock_minutes)
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed login attempts. Try again later.",
+                headers={
+                    "Retry-After": str(settings.login_lock_minutes * 60),
+                },
+            )
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    attempt.failed_attempts = 0
+    attempt.window_started_at = now
+    attempt.locked_until = None
+    attempt.updated_at = now
     tokens = _issue_session(db, user, settings)
     db.commit()
     return tokens
