@@ -210,7 +210,9 @@ def accept_invitation(
     if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(\n                "An account with this email already exists. "                 "Ask the institution administrator to add it."\n            ),
+            detail=(
+                "An account with this email already exists. "                 "Ask the institution administrator to add it."
+            ),
         )
 
     user = User(
