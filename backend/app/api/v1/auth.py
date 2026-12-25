@@ -106,9 +106,7 @@ def bootstrap(
     if supplied_token is None or not hmac.compare_digest(supplied_token, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid setup token.")
 
-    state = db.scalar(
-        select(BootstrapState).where(BootstrapState.id == 1).with_for_update()
-    )
+    state = db.scalar(select(BootstrapState).where(BootstrapState.id == 1).with_for_update())
     if state is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -247,7 +245,6 @@ def current_user(
         "email": user.email,
         "full_name": user.full_name,
         "memberships": [
-            {"institution_id": str(item.institution_id), "role": item.role}
-            for item in memberships
+            {"institution_id": str(item.institution_id), "role": item.role} for item in memberships
         ],
     }
