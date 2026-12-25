@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     refresh_token_days: int = 30
     invitation_expiry_days: int = 7
+    login_max_attempts: int = 5
+    login_window_minutes: int = 15
+    login_lock_minutes: int = 15
     bootstrap_token: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -29,8 +32,11 @@ class Settings(BaseSettings):
             self.access_token_minutes < 1
             or self.refresh_token_days < 1
             or self.invitation_expiry_days < 1
+            or self.login_max_attempts < 1
+            or self.login_window_minutes < 1
+            or self.login_lock_minutes < 1
         ):
-            raise ValueError("Token and invitation lifetimes must be positive.")
+            raise ValueError("Token, invitation and login-throttle settings must be positive.")
         return self
 
 
