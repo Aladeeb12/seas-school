@@ -137,6 +137,30 @@ Deno.serve(async (request: Request) => {
     });
   }
 
+  if (role === "teacher") {
+    const { error: teacherError } = await adminClient
+      .from("teacher_profiles")
+      .insert({
+        institution_id: institutionId,
+        user_id: invitedUser.id,
+        full_name: fullName,
+        status: "active",
+      });
+    if (teacherError) {
+      await adminClient
+        .from("institution_memberships")
+        .delete()
+        .eq("institution_id", institutionId)
+        .eq("user_id", invitedUser.id)
+        .eq("role", "teacher");
+      await adminClient.auth.admin.deleteUser(invitedUser.id);
+      return respond(409, {
+        error: "TEACHER_PROFILE_CREATE_FAILED",
+        message: "تم التراجع عن الدعوة لأن ملف المعلم لم يُنشأ بصورة صحيحة.",
+      });
+    }
+  }
+
   return respond(201, {
     user_id: invitedUser.id,
     email,
