@@ -123,6 +123,18 @@ begin
      or has_table_privilege('authenticated','public.assignment_submissions','UPDATE') then
     raise exception 'Assignment and submission changes must use guarded RPCs.';
   end if;
+  if to_regprocedure('public.create_question_item(uuid,uuid,text,text,numeric,text,text,jsonb)') is null then
+    raise exception 'Atomic question creation RPC is missing';
+  end if;
+  if has_table_privilege('authenticated','public.question_items','INSERT')
+     or has_table_privilege('authenticated','public.question_items','DELETE')
+     or has_table_privilege('authenticated','public.question_options','INSERT')
+     or has_table_privilege('authenticated','public.question_options','UPDATE')
+     or has_table_privilege('authenticated','public.question_options','DELETE')
+     or has_table_privilege('authenticated','public.question_banks','DELETE')
+     or not has_column_privilege('authenticated','public.question_items','status','UPDATE') then
+    raise exception 'Question bank privileges must enforce atomic creation and soft archival.';
+  end if;
 
   -- Synthetic identity fixture only; this inserts no real student or guardian data.
   insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)

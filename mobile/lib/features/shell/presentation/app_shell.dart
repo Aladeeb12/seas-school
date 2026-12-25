@@ -12,6 +12,7 @@ import '../../students/presentation/students_screen.dart';
 import '../../users/presentation/user_management_screen.dart';
 import '../../teachers/presentation/teachers_screen.dart';
 import '../../assignments/presentation/assignments_screen.dart';
+import '../../question_bank/presentation/question_bank_screen.dart';
 import '../domain/module_definition.dart';
 import 'module_placeholder_page.dart';
 
@@ -237,7 +238,9 @@ class _AppShellState extends State<AppShell> {
                                                     ? TeachersScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
                                                     : currentModule.id == 'assignments'
                                                         ? AssignmentsScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
-                                                        : ModulePlaceholderPage(module: currentModule),
+                                                        : currentModule.id == 'question-bank'
+                                                            ? QuestionBankScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
+                                                            : ModulePlaceholderPage(module: currentModule),
                   ),
                 ],
               ),
