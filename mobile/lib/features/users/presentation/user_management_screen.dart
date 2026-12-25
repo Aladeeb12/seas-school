@@ -58,7 +58,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       _error = null;
     });
     try {
-      final response = await _db.rpc(
+      final response = await _db.rpc<List<dynamic>>(
         'list_institution_members',
         params: {'p_institution_id': widget.institutionId},
       );
