@@ -1,7 +1,9 @@
+from collections.abc import Generator
 from functools import lru_cache
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 
@@ -14,6 +16,11 @@ def get_engine() -> Engine:
         pool_size=5,
         max_overflow=5,
     )
+
+
+def get_db() -> Generator[Session, None, None]:
+    with Session(get_engine(), expire_on_commit=False) as session:
+        yield session
 
 
 def check_database_connection() -> None:
