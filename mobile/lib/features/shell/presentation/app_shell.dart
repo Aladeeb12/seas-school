@@ -14,6 +14,7 @@ import '../../exams/presentation/exams_screen.dart';
 import '../../omr/presentation/omr_screen.dart';
 import '../../results/presentation/results_screen.dart';
 import '../../question_bank/presentation/question_bank_screen.dart';
+import '../../settings/presentation/settings_screen.dart';
 import '../../students/presentation/students_screen.dart';
 import '../../teachers/presentation/teachers_screen.dart';
 import '../../users/presentation/user_management_screen.dart';
@@ -252,6 +253,8 @@ class _AppShellState extends State<AppShell> {
                                                                     ? OmrScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
                                                                     : currentModule.id == 'results'
                                                                         ? ResultsScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
+                                                                        : currentModule.id == 'settings'
+                                                                        ? InstitutionSettingsScreen(institutionId: activeInstitution.institutionId, roles: activeInstitution.roles)
                                                                         : ModulePlaceholderPage(module: currentModule),
                   ),
                 ],
