@@ -84,7 +84,12 @@ grant insert,update,delete on public.omr_answer_marks to service_role;
 
 -- A sheet identifier is unique within one exam, independently of retry idempotency.
 create unique index if not exists omr_submission_sheet_identifier_uq
-  on public.omr_submissions(institution_id,exam_id,sheet_identifier);
+  on public.omr_submissions(institution_id,exam_id,sheet_identifier)
+  where length(trim(sheet_identifier))>0;
+
+create unique index if not exists omr_one_active_submission_per_student_uq
+  on public.omr_submissions(institution_id,exam_id,student_id)
+  where processing_status not in ('rejected','duplicate');
 
 create or replace function public.enqueue_omr_submission(
   p_institution_id uuid,
@@ -211,6 +216,18 @@ begin
       'processing_status',v_existing.processing_status,
       'replayed',true
     );
+  end if;
+
+  select * into v_existing
+  from public.omr_submissions s
+  where s.institution_id=p_institution_id
+    and s.exam_id=p_exam_id
+    and s.student_id=p_student_id
+    and s.processing_status not in ('rejected','duplicate')
+  for update;
+
+  if found then
+    raise exception 'OMR_STUDENT_SHEET_EXISTS: this student already has an active answer sheet for the exam.';
   end if;
 
   insert into public.omr_submissions(

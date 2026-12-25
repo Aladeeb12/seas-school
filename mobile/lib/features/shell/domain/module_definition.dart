@@ -96,7 +96,7 @@ abstract final class ModuleCatalog {
       title: 'التصحيح OMR',
       description: 'استقبال أوراق الإجابة ومراجعتها وتصحيحها.',
       icon: Icons.document_scanner_outlined,
-      allowedRoles: {'institution_admin','school_admin','teacher','exam_officer'},
+      allowedRoles: {'institution_admin','school_admin','registrar','teacher','exam_officer'},
     ),
     ModuleDefinition(
       id: 'results',
