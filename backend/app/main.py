@@ -1,6 +1,8 @@
 from fastapi import FastAPI
+
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+
 
 def create_app() -> FastAPI:
     settings = get_settings()
@@ -18,5 +20,6 @@ def create_app() -> FastAPI:
         return {"service": settings.service_name, "api": settings.api_prefix}
 
     return app
+
 
 app = create_app()

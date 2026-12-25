@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0
       - name: Start disposable Supabase stack
         run: supabase start
       - name: Apply all migrations to local database
@@ -40,5 +40,10 @@ jobs:
           fi
           psql "$DB_URL" -X --set ON_ERROR_STOP=1 --file supabase/tests/verify_core_invariants.sql
           unset DB_URL ANON_KEY SERVICE_ROLE_KEY JWT_SECRET PUBLISHABLE_KEY SECRET_KEY
-      - if: always()
-        run: supabase stop --no-backup
+      - name: Stop disposable Supabase stack
+        if: always()
+        shell: bash
+        run: |
+          if command -v supabase >/dev/null 2>&1; then
+            supabase stop --no-backup || true
+          fi

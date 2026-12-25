@@ -126,7 +126,7 @@ jobs:
       - name: Build and upgrade to current version
         shell: pwsh
         run: |
-          $dataDir = Join-Path $env:APPDATA 'SEAS School'
+          $dataDir = Join-Path $env:APPDATA 'seas_mobile'
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
           $sentinel = Join-Path $dataDir 'upgrade-sentinel.txt'
           Set-Content -Path $sentinel -Value 'preserved'
