@@ -81,16 +81,22 @@ class _ExamsScreenState extends State<ExamsScreen> {
                   .eq('academic_year_id', selectedYear)
                   .order('created_at'),
             );
-      final scopes = _isTeacherOnly
+      final visibleScopes = _isTeacherOnly
           ? rawScopes.where((row) => row['teacher_id'] == teacherId).toList()
           : rawScopes;
 
-      final teacherIds =
-          scopes.map((row) => row['teacher_id'] as String).toSet().toList();
-      final unitIds =
-          scopes.map((row) => row['academic_unit_id'] as String).toSet().toList();
-      final subjectIds =
-          scopes.map((row) => row['subject_id'] as String).toSet().toList();
+      final teacherIds = visibleScopes
+          .map((row) => row['teacher_id'] as String)
+          .toSet()
+          .toList();
+      final unitIds = visibleScopes
+          .map((row) => row['academic_unit_id'] as String)
+          .toSet()
+          .toList();
+      final subjectIds = visibleScopes
+          .map((row) => row['subject_id'] as String)
+          .toSet()
+          .toList();
 
       final teacherRows = teacherIds.isEmpty
           ? <Map<String, dynamic>>[]
@@ -122,8 +128,7 @@ class _ExamsScreenState extends State<ExamsScreen> {
       final teacherIndex = {for (final row in teacherRows) row['id']: row};
       final unitIndex = {for (final row in unitRows) row['id']: row};
       final subjectIndex = {for (final row in subjectRows) row['id']: row};
-      final scopes = rawScopes
-          .where((row) => !_isTeacherOnly || row['teacher_id'] == teacherId)
+      final scopes = visibleScopes
           .map((row) => {
                 ...row,
                 'teacher_name':
