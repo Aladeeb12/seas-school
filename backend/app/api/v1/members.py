@@ -89,6 +89,64 @@ def list_members(
     ]
 
 
+@router.get("/{institution_id}/invitations")
+def list_pending_invitations(
+    institution_id: UUID,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[dict[str, object]]:
+    require_permission(db, principal.user_id, institution_id, "institution.manage")
+    now = datetime.now(UTC)
+    invitations = db.scalars(
+        select(UserInvitation)
+        .where(
+            UserInvitation.institution_id == institution_id,
+            UserInvitation.accepted_at.is_(None),
+            UserInvitation.revoked_at.is_(None),
+            UserInvitation.expires_at > now,
+        )
+        .order_by(UserInvitation.created_at.desc())
+    ).all()
+    return [
+        {
+            "invitation_id": str(invitation.id),
+            "email": invitation.email,
+            "role": invitation.role,
+            "expires_at": invitation.expires_at,
+            "created_at": invitation.created_at,
+        }
+        for invitation in invitations
+    ]
+
+
+@router.delete("/{institution_id}/invitations/{invitation_id}")
+def revoke_invitation(
+    institution_id: UUID,
+    invitation_id: UUID,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, str]:
+    require_permission(db, principal.user_id, institution_id, "institution.manage")
+    invitation = db.scalar(
+        select(UserInvitation)
+        .where(
+            UserInvitation.id == invitation_id,
+            UserInvitation.institution_id == institution_id,
+            UserInvitation.accepted_at.is_(None),
+            UserInvitation.revoked_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if invitation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pending invitation not found.",
+        )
+    invitation.revoked_at = datetime.now(UTC)
+    db.commit()
+    return {"invitation_id": str(invitation.id), "status": "revoked"}
+
+
 @router.post(
     "/{institution_id}/invitations",
     response_model=InvitationResponse,
