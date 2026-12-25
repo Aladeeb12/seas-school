@@ -121,10 +121,13 @@ def test_refresh_rotation_and_logout_revoke_the_access_session(test_client) -> N
     logout_response = client.post("/api/v1/auth/logout", headers=headers)
     assert logout_response.status_code == 200
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
-    assert client.post(
-        "/api/v1/auth/refresh",
-        json={"refresh_token": rotated["refresh_token"]},
-    ).status_code == 401
+    assert (
+        client.post(
+            "/api/v1/auth/refresh",
+            json={"refresh_token": rotated["refresh_token"]},
+        ).status_code
+        == 401
+    )
 
 
 def test_disabled_membership_loses_tenant_access_immediately(test_client) -> None:
