@@ -1,6 +1,6 @@
 import hmac
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from app.core.auth_dependencies import Principal, get_current_principal
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.security import create_access_token, hash_password, hash_refresh_token, verify_password
-from app.models import AuthSession, BootstrapState, Institution, InstitutionMembership, User
+from app.core.security import (\n    create_access_token,\n    hash_password,\n    hash_refresh_token,\n    verify_password,\n)
+from app.models import (\n    AuthSession,\n    BootstrapState,\n    Institution,\n    InstitutionMembership,\n    User,\n)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -62,7 +62,7 @@ def _issue_session(
     user: User,
     settings: Settings,
 ) -> TokenResponse:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     refresh_token = secrets.token_urlsafe(48)
     auth_session = AuthSession(
         user_id=user.id,
@@ -95,11 +95,11 @@ def bootstrap(
     if supplied_token is None or not hmac.compare_digest(supplied_token, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid setup token.")
 
-    state = db.scalar(select(BootstrapState).where(BootstrapState.id == 1).with_for_update())
+    state = db.scalar(\n        select(BootstrapState).where(BootstrapState.id == 1).with_for_update()\n    )
     if state is None:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database is not initialized.")
+        raise HTTPException(\n            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,\n            detail="Database is not initialized.",\n        )
     if state.completed:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Initial setup has already been completed.")
+        raise HTTPException(\n            status_code=status.HTTP_409_CONFLICT,\n            detail="Initial setup has already been completed.",\n        )
 
     user = User(
         email=payload.admin_email,
@@ -122,7 +122,7 @@ def bootstrap(
             )
         )
         state.completed = True
-        state.completed_at = datetime.now(timezone.utc)
+        state.completed_at = datetime.now(UTC)
         tokens = _issue_session(db, user, settings)
         db.commit()
         return tokens
@@ -141,7 +141,7 @@ def login(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
     user = db.scalar(select(User).where(User.email == payload.email))
-    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
+    if (\n        user is None\n        or not user.is_active\n        or not verify_password(payload.password, user.password_hash)\n    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -158,7 +158,7 @@ def refresh(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     auth_session = db.scalar(
         select(AuthSession)
         .where(
@@ -169,7 +169,7 @@ def refresh(
         .with_for_update()
     )
     if auth_session is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
+        raise HTTPException(\n            status_code=status.HTTP_401_UNAUTHORIZED,\n            detail="Invalid refresh token.",\n        )
     user = db.get(User, auth_session.user_id)
     if user is None or not user.is_active:
         auth_session.revoked_at = now
@@ -196,7 +196,7 @@ def logout(
 ) -> dict[str, str]:
     auth_session = db.get(AuthSession, principal.session_id)
     if auth_session is not None and auth_session.revoked_at is None:
-        auth_session.revoked_at = datetime.now(timezone.utc)
+        auth_session.revoked_at = datetime.now(UTC)
         db.commit()
     return {"status": "logged_out"}
 
