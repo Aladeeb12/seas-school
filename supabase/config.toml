@@ -26,3 +26,6 @@ enable_signup = false
 [edge_runtime]
 enabled = true
 policy = "per_worker"
+
+[functions.invite_institution_member]
+verify_jwt = true

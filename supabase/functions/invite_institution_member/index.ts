@@ -101,8 +101,13 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const redirectTo = Deno.env.get("AUTH_INVITE_REDIRECT_URL");
+  const invitationOptions = {
+    data: { full_name: fullName },
+    ...(redirectTo ? { redirectTo } : {}),
+  };
   const { data: invitation, error: inviteError } = await adminClient.auth.admin
-    .inviteUserByEmail(email, { data: { full_name: fullName } });
+    .inviteUserByEmail(email, invitationOptions);
 
   if (inviteError || !invitation.user) {
     return respond(409, {

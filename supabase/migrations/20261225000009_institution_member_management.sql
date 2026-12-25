@@ -52,6 +52,10 @@ declare
   v_removing_active_admin boolean := false;
   v_remaining integer := 0;
 begin
+  -- Serialize role removals for the same institution to prevent two concurrent
+  -- demotions from both observing a different last active administrator.
+  perform 1 from public.institutions i where i.id=old.institution_id for update;
+
   if old.role='institution_admin' and old.status='active' then
     if tg_op='DELETE' then
       v_removing_active_admin := true;
