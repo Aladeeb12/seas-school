@@ -382,3 +382,28 @@ def test_pending_invitation_can_be_listed_and_revoked(test_client) -> None:
         },
     )
     assert accepted.status_code == 400
+
+
+def test_login_throttles_repeated_wrong_passwords(test_client) -> None:
+    client, _ = test_client
+    assert _bootstrap(client).status_code == 201
+
+    for _ in range(4):
+        failed = client.post(
+            "/api/v1/auth/login",
+            json={"email": ADMIN_EMAIL, "password": "incorrect-password"},
+        )
+        assert failed.status_code == 401
+
+    locked = client.post(
+        "/api/v1/auth/login",
+        json={"email": ADMIN_EMAIL, "password": "incorrect-password"},
+    )
+    assert locked.status_code == 429
+    assert int(locked.headers["Retry-After"]) > 0
+
+    valid_password_while_locked = client.post(
+        "/api/v1/auth/login",
+        json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
+    )
+    assert valid_password_while_locked.status_code == 429
