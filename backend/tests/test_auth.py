@@ -12,7 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.main import create_app
 from app.core.security import hash_password
-from app.models import Base, InstitutionMembership, User, UserInvitation
+from app.models import Base, BootstrapState, InstitutionMembership, User, UserInvitation
 
 
 BOOTSTRAP_TOKEN = "test-bootstrap-token-with-at-least-32-characters"
@@ -29,6 +29,9 @@ def test_client() -> Generator[tuple[TestClient, sessionmaker[Session]], None, N
     )
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with session_factory() as db:
+        db.add(BootstrapState(id=1, completed=False))
+        db.commit()
     settings = Settings(
         environment="test",
         database_url="sqlite+pysqlite://",
