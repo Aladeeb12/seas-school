@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.auth_dependencies import Principal, get_current_principal
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.domain.audit import record_institution_event
 from app.core.security import (
     create_access_token,
     hash_login_key,
