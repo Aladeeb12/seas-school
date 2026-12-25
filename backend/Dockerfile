@@ -14,5 +14,5 @@ RUN pip install --no-cache-dir .
 
 EXPOSE 8000
 
-# Migrations run before the API starts. Keep database credentials in the runtime environment.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# The API starts only after PostgreSQL is healthy; schema migrations are not yet shipped.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
