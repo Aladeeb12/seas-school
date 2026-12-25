@@ -407,3 +407,29 @@ def test_login_throttles_repeated_wrong_passwords(test_client) -> None:
         json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
     )
     assert valid_password_while_locked.status_code == 429
+
+
+def test_logout_all_revokes_every_active_session(test_client) -> None:
+    client, _ = test_client
+    bootstrap_tokens = _bootstrap(client).json()
+    second_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
+    )
+    assert second_login.status_code == 200
+    second_tokens = second_login.json()
+
+    first_headers = {
+        "Authorization": f"Bearer {bootstrap_tokens['access_token']}"
+    }
+    logout_all = client.post("/api/v1/auth/logout-all", headers=first_headers)
+    assert logout_all.status_code == 200
+    assert logout_all.json()["revoked_sessions"] == 2
+
+    for tokens in (bootstrap_tokens, second_tokens):
+        headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+        assert client.post(
+            "/api/v1/auth/refresh",
+            json={"refresh_token": tokens["refresh_token"]},
+        ).status_code == 401
