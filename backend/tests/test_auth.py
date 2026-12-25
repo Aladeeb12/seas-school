@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -134,7 +134,7 @@ def test_disabled_membership_loses_tenant_access_immediately(test_client) -> Non
     with session_factory() as db:
         membership = db.scalar(
             select(InstitutionMembership).where(
-                InstitutionMembership.institution_id == institution_id
+                InstitutionMembership.institution_id == UUID(institution_id)
             )
         )
         assert membership is not None
