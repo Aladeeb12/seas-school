@@ -96,6 +96,14 @@ begin
   if has_table_privilege('authenticated','public.fee_payments','INSERT') then
     raise exception 'Direct fee payment inserts must be revoked; use the serialized RPC.';
   end if;
+  if has_table_privilege('authenticated','public.student_fee_accounts','INSERT')
+     or has_table_privilege('authenticated','public.student_fee_accounts','DELETE') then
+    raise exception 'Student fee accounts must be created by controlled RPCs and cannot be deleted by clients.';
+  end if;
+  if has_column_privilege('authenticated','public.student_fee_accounts','status','UPDATE')
+     or not has_column_privilege('authenticated','public.student_fee_accounts','assessed_amount','UPDATE') then
+    raise exception 'Fee account updates must be limited to approved assessment columns.';
+  end if;
   if to_regprocedure('private.validate_fee_account_amount_update()') is null
      or to_regprocedure('private.refresh_fee_account_status_from_ledger()') is null then
     raise exception 'Fee-account balance and status guards are missing';
