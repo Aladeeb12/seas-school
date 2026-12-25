@@ -94,3 +94,92 @@ revoke all on function public.list_institution_members(uuid) from public,anon;
 grant execute on function public.list_institution_members(uuid) to authenticated;
 revoke all on function private.prevent_last_active_institution_admin()
   from public,anon,authenticated;
+
+
+-- Keep teacher profiles aligned with institution membership roles. This also
+-- covers role changes made through the member-management screen, not only invites.
+create or replace function private.sync_teacher_profile_from_membership()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, auth, private, pg_temp
+as $$
+declare
+  v_institution_id uuid;
+  v_user_id uuid;
+  v_next_status text;
+  v_full_name text;
+  v_email text;
+begin
+  if tg_op='DELETE' then
+    v_institution_id := old.institution_id;
+    v_user_id := old.user_id;
+    if old.role='teacher' then
+      if not exists (
+        select 1 from public.institution_memberships m
+        where m.institution_id=v_institution_id
+          and m.user_id=v_user_id
+          and m.role='teacher'
+          and m.status='active'
+      ) then
+        update public.teacher_profiles
+        set status='inactive'
+        where institution_id=v_institution_id and user_id=v_user_id;
+      end if;
+    end if;
+    return old;
+  end if;
+
+  if new.role='teacher' then
+    v_institution_id := new.institution_id;
+    v_user_id := new.user_id;
+    v_next_status := new.status;
+
+    if new.status='active' then
+      select
+        coalesce(nullif(trim(u.raw_user_meta_data->>'full_name'),''),u.email),
+        u.email
+      into v_full_name,v_email
+      from auth.users u where u.id=v_user_id;
+
+      insert into public.teacher_profiles(
+        institution_id,user_id,full_name,status
+      ) values (
+        v_institution_id,v_user_id,
+        coalesce(nullif(trim(v_full_name),''),v_email,'معلم'),
+        'active'
+      )
+      on conflict (institution_id,user_id)
+      do update set status='active';
+    else
+      update public.teacher_profiles
+      set status=v_next_status
+      where institution_id=v_institution_id and user_id=v_user_id;
+    end if;
+  elsif tg_op='UPDATE' and old.role='teacher' then
+    if not exists (
+      select 1 from public.institution_memberships m
+      where m.institution_id=old.institution_id
+        and m.user_id=old.user_id
+        and m.role='teacher'
+        and m.status='active'
+        and m.id<>old.id
+    ) then
+      update public.teacher_profiles
+      set status='inactive'
+      where institution_id=old.institution_id and user_id=old.user_id;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists institution_memberships_sync_teacher_profile
+  on public.institution_memberships;
+create trigger institution_memberships_sync_teacher_profile
+after insert or update of role,status or delete on public.institution_memberships
+for each row execute function private.sync_teacher_profile_from_membership();
+
+revoke all on function private.sync_teacher_profile_from_membership()
+  from public,anon,authenticated;
