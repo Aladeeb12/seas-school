@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/seas_theme.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../students/presentation/students_screen.dart';
 import '../domain/module_definition.dart';
 import 'module_placeholder_page.dart';
 
@@ -216,7 +217,9 @@ class _AppShellState extends State<AppShell> {
                                 institutionName: activeInstitution.institutionName,
                                 roles: activeInstitution.roles,
                               )
-                            : ModulePlaceholderPage(module: currentModule),
+                            : currentModule.id == 'students'
+                                ? StudentsScreen(institutionId: activeInstitution.institutionId)
+                                : ModulePlaceholderPage(module: currentModule),
                   ),
                 ],
               ),
