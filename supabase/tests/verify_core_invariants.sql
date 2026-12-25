@@ -10,6 +10,16 @@ declare
   v_inst uuid := '30000000-0000-4000-8000-000000000001';
   v_student_linked uuid := '40000000-0000-4000-8000-000000000001';
   v_student_unlinked uuid := '40000000-0000-4000-8000-000000000002';
+  v_teacher_uid uuid := '10000000-0000-4000-8000-000000000002';
+  v_teacher_profile uuid := '50000000-0000-4000-8000-000000000001';
+  v_year uuid := '60000000-0000-4000-8000-000000000001';
+  v_unit uuid := '70000000-0000-4000-8000-000000000001';
+  v_subject uuid := '80000000-0000-4000-8000-000000000001';
+  v_assignment uuid := '90000000-0000-4000-8000-000000000001';
+  v_bank uuid := 'a0000000-0000-4000-8000-000000000001';
+  v_submission_linked uuid := 'b0000000-0000-4000-8000-000000000001';
+  v_submission_unlinked uuid := 'b0000000-0000-4000-8000-000000000002';
+  v_notification uuid := 'c0000000-0000-4000-8000-000000000001';
   v_visible integer;
 begin
   select array_agg(c.relname order by c.relname)
@@ -97,6 +107,75 @@ begin
   values (v_inst,v_student_linked,v_guardian,'parent',true)
   on conflict (institution_id,student_id,guardian_id) do nothing;
 
+  insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
+  values (v_teacher_uid,'authenticated','authenticated','teacher-fixture@seas.invalid','',now(),now(),now())
+  on conflict (id) do nothing;
+
+  insert into public.institution_memberships(institution_id,user_id,role,status)
+  values (v_inst,v_teacher_uid,'teacher','active')
+  on conflict do nothing;
+
+  insert into public.academic_years(id,institution_id,name,starts_on,ends_on,status)
+  values (v_year,v_inst,'Synthetic 2026-2027',date '2026-09-01',date '2027-06-30','active')
+  on conflict (id) do nothing;
+
+  insert into public.academic_units(id,institution_id,academic_year_id,unit_type,name,code)
+  values (v_unit,v_inst,v_year,'class','Synthetic Class','SYN-1')
+  on conflict (id) do nothing;
+
+  insert into public.subjects(id,institution_id,code,name)
+  values (v_subject,v_inst,'SYN-SUB','Synthetic Subject')
+  on conflict (id) do nothing;
+
+  insert into public.teacher_profiles(id,institution_id,user_id,employee_number,full_name,status)
+  values (v_teacher_profile,v_inst,v_teacher_uid,'SYN-TEACHER','Synthetic Teacher','active')
+  on conflict (id) do nothing;
+
+  insert into public.student_enrollments(
+    institution_id,student_id,academic_year_id,academic_unit_id,status
+  ) values
+    (v_inst,v_student_linked,v_year,v_unit,'enrolled'),
+    (v_inst,v_student_unlinked,v_year,v_unit,'enrolled')
+  on conflict (institution_id,student_id,academic_year_id) do nothing;
+
+  insert into public.teacher_assignments(
+    institution_id,teacher_id,academic_unit_id,subject_id,academic_year_id
+  ) values (v_inst,v_teacher_profile,v_unit,v_subject,v_year)
+  on conflict (institution_id,teacher_id,academic_unit_id,subject_id,academic_year_id) do nothing;
+
+  insert into public.assignments(
+    id,institution_id,academic_year_id,academic_unit_id,subject_id,teacher_id,
+    title,instructions,status,published_at,created_by
+  ) values (
+    v_assignment,v_inst,v_year,v_unit,v_subject,v_teacher_profile,
+    'Synthetic assignment','Fixture only','published',now(),v_teacher_uid
+  ) on conflict (id) do nothing;
+
+  insert into public.question_banks(
+    id,institution_id,subject_id,owner_user_id,name,visibility,status
+  ) values (
+    v_bank,v_inst,v_subject,v_teacher_uid,'Synthetic private bank','private','active'
+  ) on conflict (id) do nothing;
+
+  insert into public.assignment_submissions(
+    id,institution_id,assignment_id,student_id,submission_text,status,submitted_at
+  ) values
+    (v_submission_linked,v_inst,v_assignment,v_student_linked,'linked fixture','submitted',now()),
+    (v_submission_unlinked,v_inst,v_assignment,v_student_unlinked,'unlinked fixture','submitted',now())
+  on conflict (id) do nothing;
+
+  insert into public.notifications(
+    id,institution_id,title,body,category,created_by,published_at
+  ) values (
+    v_notification,v_inst,'Synthetic notice','Fixture only','general',v_teacher_uid,now()
+  ) on conflict (id) do nothing;
+
+  insert into public.notification_recipients(institution_id,notification_id,user_id)
+  values
+    (v_inst,v_notification,v_uid),
+    (v_inst,v_notification,v_teacher_uid)
+  on conflict (institution_id,notification_id,user_id) do nothing;
+
   perform set_config('request.jwt.claim.sub',v_uid::text,true);
   perform set_config('request.jwt.claim.role','authenticated',true);
   execute 'set local role authenticated';
@@ -106,7 +185,63 @@ begin
   where institution_id=v_inst;
 
   if v_visible <> 1 then
-    raise exception 'Guardian isolation failed: visible rows %, expected exactly 1 linked student',v_visible;
+    raise exception 'Guardian isolation failed: visible student rows %, expected 1',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.student_enrollments where institution_id=v_inst;
+  if v_visible <> 1 then
+    raise exception 'Guardian enrollment isolation failed: visible rows %, expected 1',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.assignments where institution_id=v_inst;
+  if v_visible <> 1 then
+    raise exception 'Guardian assignment visibility failed: visible rows %, expected 1',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.assignment_submissions where institution_id=v_inst;
+  if v_visible <> 1 then
+    raise exception 'Guardian submission isolation failed: visible rows %, expected 1',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.question_banks where institution_id=v_inst;
+  if v_visible <> 0 then
+    raise exception 'Guardian must not read private question banks; visible rows %',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.notifications where institution_id=v_inst;
+  if v_visible <> 0 then
+    raise exception 'Guardian must not read staff notification source rows; visible rows %',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.notification_recipients where institution_id=v_inst;
+  if v_visible <> 1 then
+    raise exception 'Guardian recipient isolation failed: visible rows %, expected 1',v_visible;
+  end if;
+
+  reset role;
+
+  perform set_config('request.jwt.claim.sub',v_teacher_uid::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  execute 'set local role authenticated';
+
+  select count(*) into v_visible from public.student_profiles where institution_id=v_inst;
+  if v_visible <> 2 then
+    raise exception 'Assigned teacher student scope failed: visible rows %, expected 2',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.student_enrollments where institution_id=v_inst;
+  if v_visible <> 2 then
+    raise exception 'Assigned teacher enrollment scope failed: visible rows %, expected 2',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.assignment_submissions where institution_id=v_inst;
+  if v_visible <> 2 then
+    raise exception 'Assigned teacher submission scope failed: visible rows %, expected 2',v_visible;
+  end if;
+
+  select count(*) into v_visible from public.question_banks where institution_id=v_inst;
+  if v_visible <> 1 then
+    raise exception 'Question bank owner access failed: visible rows %, expected 1',v_visible;
   end if;
 
   reset role;
