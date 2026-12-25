@@ -126,6 +126,18 @@ begin
   if to_regprocedure('public.create_question_item(uuid,uuid,text,text,numeric,text,text,jsonb)') is null then
     raise exception 'Atomic question creation RPC is missing';
   end if;
+  if to_regprocedure('public.create_exam_from_bank_questions(uuid,uuid,uuid,uuid,uuid,text,timestamptz,timestamptz,uuid[])') is null
+     or to_regprocedure('public.transition_exam_status(uuid,uuid,text)') is null then
+    raise exception 'Guarded exam creation or lifecycle RPC is missing';
+  end if;
+  if has_table_privilege('authenticated','public.exams','INSERT')
+     or has_table_privilege('authenticated','public.exams','UPDATE')
+     or has_table_privilege('authenticated','public.exam_questions','INSERT')
+     or has_table_privilege('authenticated','public.exam_questions','UPDATE')
+     or has_table_privilege('authenticated','public.exam_questions','DELETE')
+     or not has_column_privilege('authenticated','public.exams','id','SELECT') then
+    raise exception 'Exam changes must use guarded RPCs and read privileges.';
+  end if;
   if has_table_privilege('authenticated','public.question_items','INSERT')
      or has_table_privilege('authenticated','public.question_items','DELETE')
      or has_table_privilege('authenticated','public.question_options','INSERT')
