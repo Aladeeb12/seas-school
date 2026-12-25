@@ -21,7 +21,12 @@ def upgrade() -> None:
         sa.Column("full_name", sa.String(length=160), nullable=False),
         sa.Column("password_hash", sa.String(length=512), nullable=False),
         sa.Column("is_active", sa.Boolean(), server_default=sa.text("true"), nullable=False),
-        sa.Column(\n            "created_at",\n            sa.DateTime(timezone=True),\n            server_default=sa.text("CURRENT_TIMESTAMP"),\n            nullable=False,\n        ),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("CURRENT_TIMESTAMP"),
+            nullable=False,
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_users"),
         sa.UniqueConstraint("email", name="uq_users_email"),
     )
@@ -43,8 +48,18 @@ def upgrade() -> None:
         sa.Column("role", sa.String(length=32), nullable=False),
         sa.Column("status", sa.String(length=16), server_default="active", nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
-        sa.ForeignKeyConstraint(\n            ["institution_id"],\n            ["institutions.id"],\n            name="fk_institution_memberships_institution_id_institutions",\n            ondelete="CASCADE",\n        ),
-        sa.ForeignKeyConstraint(\n            ["user_id"],\n            ["users.id"],\n            name="fk_institution_memberships_user_id_users",\n            ondelete="CASCADE",\n        ),
+        sa.ForeignKeyConstraint(
+            ["institution_id"],
+            ["institutions.id"],
+            name="fk_institution_memberships_institution_id_institutions",
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name="fk_institution_memberships_user_id_users",
+            ondelete="CASCADE",
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_institution_memberships"),
         sa.UniqueConstraint("institution_id", "user_id", name="uq_membership_institution_user"),
     )
@@ -63,7 +78,12 @@ def upgrade() -> None:
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("CURRENT_TIMESTAMP"), nullable=False),
         sa.Column("last_rotated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(\n            ["user_id"],\n            ["users.id"],\n            name="fk_auth_sessions_user_id_users",\n            ondelete="CASCADE",\n        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name="fk_auth_sessions_user_id_users",
+            ondelete="CASCADE",
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_auth_sessions"),
         sa.UniqueConstraint("refresh_token_hash", name="uq_auth_sessions_refresh_token_hash"),
     )
