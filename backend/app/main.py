@@ -8,8 +8,8 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.service_name,
-        version="0.1.0",
-        description="SEAS School self-hosted API foundation.",
+        version="0.2.0",
+        description="SEAS School self-hosted API with tenant-scoped local authentication.",
         docs_url="/docs" if settings.environment != "production" else None,
         redoc_url=None,
     )
