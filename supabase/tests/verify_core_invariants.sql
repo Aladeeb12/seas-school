@@ -71,6 +71,13 @@ begin
   if to_regprocedure('private.is_linked_guardian(uuid,uuid)') is null then
     raise exception 'Guardian relationship security helper is missing';
   end if;
+  if to_regprocedure('private.sync_guardian_profile_from_membership()') is null then
+    raise exception 'Guardian membership profile synchronization function is missing';
+  end if;
+  if not has_column_privilege('authenticated','public.guardian_profiles','status','SELECT')
+     or not has_column_privilege('authenticated','public.student_guardians','is_active','SELECT') then
+    raise exception 'Guardian profile/link lifecycle columns are missing.';
+  end if;
   if to_regprocedure('private.is_assigned_teacher(uuid,uuid,uuid)') is null then
     raise exception 'Teacher assignment scope helper is missing';
   end if;
@@ -189,9 +196,13 @@ begin
   values (v_inst,v_uid,'guardian','active')
   on conflict do nothing;
 
-  insert into public.guardian_profiles(id,institution_id,user_id,full_name,status)
-  values (v_guardian,v_inst,v_uid,'Synthetic Guardian','active')
-  on conflict (id) do nothing;
+  select id into v_guardian
+  from public.guardian_profiles
+  where institution_id=v_inst and user_id=v_uid;
+
+  if v_guardian is null then
+    raise exception 'Guardian membership trigger did not create a guardian profile.';
+  end if;
 
   insert into public.student_profiles(id,institution_id,student_number,full_name)
   values
