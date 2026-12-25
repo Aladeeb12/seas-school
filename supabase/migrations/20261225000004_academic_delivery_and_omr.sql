@@ -786,3 +786,34 @@ for each row execute function private.audit_row_change();
 create trigger audit_notifications
 after insert or update or delete on public.notifications
 for each row execute function private.audit_row_change();
+
+create trigger audit_question_items
+after insert or update or delete on public.question_items
+for each row execute function private.audit_row_change();
+create trigger audit_question_options
+after insert or update or delete on public.question_options
+for each row execute function private.audit_row_change();
+create trigger audit_omr_answer_marks
+after insert or update or delete on public.omr_answer_marks
+for each row execute function private.audit_row_change();
+create trigger audit_branches
+after insert or update or delete on public.branches
+for each row execute function private.audit_row_change();
+create trigger audit_academic_years
+after insert or update or delete on public.academic_years
+for each row execute function private.audit_row_change();
+create trigger audit_academic_units
+after insert or update or delete on public.academic_units
+for each row execute function private.audit_row_change();
+create trigger audit_subjects
+after insert or update or delete on public.subjects
+for each row execute function private.audit_row_change();
+create trigger audit_student_guardians
+after insert or update or delete on public.student_guardians
+for each row execute function private.audit_row_change();
+create trigger audit_teacher_assignments
+after insert or update or delete on public.teacher_assignments
+for each row execute function private.audit_row_change();
+create trigger audit_fee_policies
+after insert or update or delete on public.fee_policies
+for each row execute function private.audit_row_change();
