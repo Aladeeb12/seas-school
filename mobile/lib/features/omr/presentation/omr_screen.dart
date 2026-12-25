@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -338,7 +338,7 @@ class _OmrScreenState extends State<OmrScreen> {
           'p_storage_path': path,
           'p_idempotency_key': key,
           'p_scan_metadata': {
-            'original_file_name': fileName.substring(0, min(fileName.length, 180)),
+            'original_file_name': fileName.length > 180 ? fileName.substring(0, 180) : fileName,
             'mime_type': mimeType,
             'size_bytes': bytes.length,
           },
