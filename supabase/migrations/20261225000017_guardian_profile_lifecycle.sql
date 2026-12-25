@@ -1,11 +1,13 @@
 -- Guardian profile lifecycle is driven by active institution membership.
 
+-- These lifecycle columns were introduced by migration 00003. Keep this
+-- migration safe for clean databases and installations with either column.
 alter table public.guardian_profiles
-  add column status text not null default 'active'
+  add column if not exists status text not null default 'active'
     check (status in ('active','inactive'));
 
 alter table public.student_guardians
-  add column is_active boolean not null default true;
+  add column if not exists is_active boolean not null default true;
 
 with ranked as (
   select id,
