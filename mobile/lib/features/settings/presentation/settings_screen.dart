@@ -50,13 +50,6 @@ class _InstitutionSettingsScreenState extends State<InstitutionSettingsScreen> {
   bool get _canManage =>
       InstitutionSettingsPermissions.canManage(widget.roles);
 
-  String? get _logoUrl {
-    final path = _logoPath;
-    return path == null || path.isEmpty
-        ? null
-        : _db.storage.from('institution-logos').getPublicUrl(path);
-  }
-
   @override
   void initState() {
     super.initState();
@@ -186,16 +179,18 @@ class _InstitutionSettingsScreenState extends State<InstitutionSettingsScreen> {
   Future<void> _uploadLogo() async {
     if (!_canManage || _saving || _uploading) { return; }
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) { return; }
-      final file = result.files.single;
-      final bytes = file.bytes;
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (!mounted || file == null) { return; }
+      final fileLength = await file.length();
+      if (!mounted) { return; }
+      if (fileLength == null || fileLength <= 0 || fileLength > 3 * 1024 * 1024) {
+        _message('تعذر قراءة الصورة أو تجاوزت 3 ميجابايت.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) { return; }
       final extension = file.extension?.toLowerCase();
-      if (bytes == null || bytes.isEmpty || bytes.length > 3 * 1024 * 1024) {
+      if (bytes.isEmpty || bytes.length > 3 * 1024 * 1024) {
         _message('تعذر قراءة الصورة أو تجاوزت 3 ميجابايت.');
         return;
       }
