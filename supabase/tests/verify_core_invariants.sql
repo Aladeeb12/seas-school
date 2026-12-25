@@ -462,6 +462,6 @@ begin
     raise exception 'Institution logo upload policy is missing.';
   end if;
 end;
-$;
+$$;
 
 select 'core_schema_and_rls_invariants_passed' as result;
