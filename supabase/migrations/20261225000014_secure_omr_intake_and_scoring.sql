@@ -17,7 +17,7 @@ create policy omr_sheets_staff_upload on storage.objects
 for insert to authenticated
 with check (
   bucket_id='omr-sheets'
-  and cardinality(storage.foldername(name))=3
+  and cardinality(storage.foldername(name))=2
   and exists (
     select 1
     from public.exams e
@@ -50,7 +50,7 @@ create policy omr_sheets_staff_read on storage.objects
 for select to authenticated
 using (
   bucket_id='omr-sheets'
-  and cardinality(storage.foldername(name))=3
+  and cardinality(storage.foldername(name))=2
   and exists (
     select 1
     from public.exams e
@@ -122,6 +122,9 @@ using (
 
 revoke all on public.omr_detected_answers from anon,authenticated;
 grant select on public.omr_detected_answers to authenticated;
+grant insert,update,delete on public.omr_detected_answers to service_role;
+grant insert,update,delete on public.omr_submissions to service_role;
+grant insert,update,delete on public.exam_results to service_role;
 
 create or replace function public.enqueue_omr_submission(
   p_institution_id uuid,
