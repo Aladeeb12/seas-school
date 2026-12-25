@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -112,8 +113,8 @@ class _OmrScreenState extends State<OmrScreen> {
           .from('student_enrollments')
           .select('student_id,roll_number')
           .eq('institution_id', widget.institutionId)
-          .eq('academic_year_id', exam['academic_year_id'])
-          .eq('academic_unit_id', exam['academic_unit_id'])
+          .eq('academic_year_id', exam['academic_year_id'] as String)
+          .eq('academic_unit_id', exam['academic_unit_id'] as String)
           .eq('status', 'enrolled')
           .order('roll_number'),
     );
@@ -326,7 +327,7 @@ class _OmrScreenState extends State<OmrScreen> {
         ),
       );
 
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'enqueue_omr_submission',
         params: {
           'p_institution_id': widget.institutionId,
@@ -384,7 +385,7 @@ class _OmrScreenState extends State<OmrScreen> {
             .from('exam_questions')
             .select('id,sequence_number,points,answer_key,question_snapshot')
             .eq('institution_id', widget.institutionId)
-            .eq('exam_id', exam['id'])
+            .eq('exam_id', exam['id'] as String)
             .order('sequence_number'),
       );
       final marks = List<Map<String, dynamic>>.from(
@@ -392,7 +393,7 @@ class _OmrScreenState extends State<OmrScreen> {
             .from('omr_answer_marks')
             .select('exam_question_id,detected_answer,confidence,is_correct,review_status')
             .eq('institution_id', widget.institutionId)
-            .eq('submission_id', submission['id']),
+            .eq('submission_id', submission['id'] as String),
       );
       final marksByQuestion = {
         for (final mark in marks) mark['exam_question_id'] as String: mark,
@@ -496,7 +497,7 @@ class _OmrScreenState extends State<OmrScreen> {
       if (reviewedAnswers == null) { return; }
 
       setState(() => _busy = true);
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'review_omr_submission',
         params: {
           'p_institution_id': widget.institutionId,
@@ -550,12 +551,12 @@ class _OmrScreenState extends State<OmrScreen> {
 
     setState(() => _busy = true);
     try {
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'review_omr_submission',
         params: {
           'p_institution_id': widget.institutionId,
           'p_submission_id': submission['id'],
-          'p_answers': [],
+          'p_answers': <Map<String, dynamic>>[],
           'p_decision': 'reject',
         },
       );

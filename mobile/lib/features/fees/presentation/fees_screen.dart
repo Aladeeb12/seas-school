@@ -204,7 +204,7 @@ class _FeesScreenState extends State<FeesScreen> {
 
     setState(() => _saving = true);
     try {
-      final result = await _db.rpc(
+      final result = await _db.rpc<int>(
         'apply_default_fees_to_enrolled_students',
         params: {
           'p_institution_id': widget.institutionId,
@@ -321,7 +321,7 @@ class _FeesScreenState extends State<FeesScreen> {
                         errorMessage = '';
                       });
                       try {
-                        await _db.rpc(
+                        await _db.rpc<Map<String, dynamic>>(
                           'record_fee_payment',
                           params: {
                             'p_institution_id': widget.institutionId,
@@ -468,7 +468,7 @@ class _FeesScreenState extends State<FeesScreen> {
                               'waived_amount': nextWaived,
                             })
                             .eq('institution_id', widget.institutionId)
-                            .eq('id', account['id']);
+                            .eq('id', account['id'] as String);
                         if (dialogContext.mounted) {
                           Navigator.pop(dialogContext, true);
                         }
@@ -545,7 +545,7 @@ class _FeesScreenState extends State<FeesScreen> {
     if (confirmed != true) { return; }
 
     try {
-      await _db.rpc(
+      await _db.rpc<Map<String, dynamic>>(
         'reverse_fee_payment',
         params: {
           'p_institution_id': widget.institutionId,

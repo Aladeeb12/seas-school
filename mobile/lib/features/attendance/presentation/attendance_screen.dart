@@ -120,7 +120,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           .from('teacher_assignments')
           .select('academic_unit_id')
           .eq('institution_id', widget.institutionId)
-          .eq('teacher_id', teacher['id'])
+          .eq('teacher_id', teacher['id'] as String)
           .eq('academic_year_id', yearId),
     );
     final assignedIds =

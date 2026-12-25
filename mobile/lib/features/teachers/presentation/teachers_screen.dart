@@ -285,7 +285,7 @@ class _TeachersScreenState extends State<TeachersScreen> {
           .from('teacher_assignments')
           .delete()
           .eq('institution_id', widget.institutionId)
-          .eq('id', assignment['id']);
+          .eq('id', assignment['id'] as String);
       await _load();
       if (mounted) { _message('تم إلغاء التكليف.'); }
     } on PostgrestException catch (error) {
@@ -318,7 +318,7 @@ class _TeachersScreenState extends State<TeachersScreen> {
           .from('teacher_profiles')
           .update({'status': status})
           .eq('institution_id', widget.institutionId)
-          .eq('id', teacher['id']);
+          .eq('id', teacher['id'] as String);
       await _load();
       if (mounted) { _message('تم تحديث حالة المعلم.'); }
     } on PostgrestException catch (error) {
@@ -335,13 +335,6 @@ class _TeachersScreenState extends State<TeachersScreen> {
       if (mounted) { setState(() => _busy = false); }
     }
   }
-
-  String _statusLabel(String status) => switch (status) {
-        'active' => 'نشط',
-        'inactive' => 'غير نشط',
-        'suspended' => 'موقوف',
-        _ => status,
-      };
 
   void _message(String value) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
