@@ -108,6 +108,10 @@ begin
      or to_regprocedure('private.refresh_fee_account_status_from_ledger()') is null then
     raise exception 'Fee-account balance and status guards are missing';
   end if;
+  if to_regprocedure('public.list_institution_members(uuid)') is null
+     or to_regprocedure('private.prevent_last_active_institution_admin()') is null then
+    raise exception 'Institution member listing and last-admin guard are missing';
+  end if;
 
   -- Synthetic identity fixture only; this inserts no real student or guardian data.
   insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
