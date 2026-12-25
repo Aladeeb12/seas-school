@@ -25,8 +25,12 @@ class Settings(BaseSettings):
                 raise ValueError("JWT_SECRET must be a unique secret with at least 48 characters.")
             if self.access_token_minutes < 5 or self.access_token_minutes > 60:
                 raise ValueError("ACCESS_TOKEN_MINUTES must be between 5 and 60 in production.")
-        if self.access_token_minutes < 1 or self.refresh_token_days < 1:
-            raise ValueError("Token lifetimes must be positive.")
+        if (
+            self.access_token_minutes < 1
+            or self.refresh_token_days < 1
+            or self.invitation_expiry_days < 1
+        ):
+            raise ValueError("Token and invitation lifetimes must be positive.")
         return self
 
 
