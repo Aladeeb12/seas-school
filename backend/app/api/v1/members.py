@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -13,9 +13,10 @@ from app.core.auth_dependencies import Principal, get_current_principal
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.security import hash_refresh_token
+from app.domain.audit import record_institution_event
 from app.domain.authorization import require_permission
 from app.domain.roles import InstitutionRole
-from app.models import Institution, InstitutionMembership, User, UserInvitation
+from app.models import AuditEvent, Institution, InstitutionMembership, User, UserInvitation
 
 router = APIRouter(prefix="/institutions", tags=["institution members"])
 
@@ -89,6 +90,34 @@ def list_members(
     ]
 
 
+@router.get("/{institution_id}/audit-events")
+def list_audit_events(
+    institution_id: UUID,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    db: Annotated[Session, Depends(get_db)],
+    limit: int = Query(default=50, ge=1, le=100),
+) -> list[dict[str, object]]:
+    require_permission(db, principal.user_id, institution_id, "institution.manage")
+    events = db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.institution_id == institution_id)
+        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {
+            "event_id": str(event.id),
+            "actor_user_id": str(event.actor_user_id) if event.actor_user_id else None,
+            "action": event.action,
+            "entity_type": event.entity_type,
+            "entity_id": event.entity_id,
+            "details": event.details,
+            "created_at": event.created_at,
+        }
+        for event in events
+    ]
+
+
 @router.get("/{institution_id}/invitations")
 def list_pending_invitations(
     institution_id: UUID,
@@ -143,6 +172,15 @@ def revoke_invitation(
             detail="Pending invitation not found.",
         )
     invitation.revoked_at = datetime.now(UTC)
+    record_institution_event(
+        db,
+        institution_id,
+        principal.user_id,
+        "invitation.revoked",
+        "invitation",
+        str(invitation.id),
+        {"email": invitation.email},
+    )
     db.commit()
     return {"invitation_id": str(invitation.id), "status": "revoked"}
 
@@ -199,6 +237,16 @@ def create_invitation(
     )
     try:
         db.add(invitation)
+        db.flush()
+        record_institution_event(
+            db,
+            institution_id,
+            principal.user_id,
+            "invitation.created",
+            "invitation",
+            str(invitation.id),
+            {"email": invitation.email, "role": invitation.role},
+        )
         db.commit()
         db.refresh(invitation)
     except IntegrityError:
@@ -251,6 +299,7 @@ def add_existing_member(
         )
         .with_for_update()
     )
+    was_existing = membership is not None
     if membership is not None:
         if membership.status == "active":
             raise HTTPException(
@@ -268,6 +317,16 @@ def add_existing_member(
         )
         db.add(membership)
     try:
+        db.flush()
+        record_institution_event(
+            db,
+            institution_id,
+            principal.user_id,
+            "member.reactivated" if was_existing else "member.added",
+            "membership",
+            str(membership.id),
+            {"user_id": str(user.id), "role": membership.role},
+        )
         db.commit()
         db.refresh(membership)
     except IntegrityError:
@@ -338,8 +397,24 @@ def update_member(
                 detail="The final active institution administrator cannot be removed or demoted.",
             )
 
+    previous_role = membership.role
+    previous_status = membership.status
     membership.role = next_role
     membership.status = next_status
+    record_institution_event(
+        db,
+        institution_id,
+        principal.user_id,
+        "member.updated",
+        "membership",
+        str(membership.id),
+        {
+            "previous_role": previous_role,
+            "role": membership.role,
+            "previous_status": previous_status,
+            "status": membership.status,
+        },
+    )
     db.commit()
     return {
         "membership_id": str(membership.id),
