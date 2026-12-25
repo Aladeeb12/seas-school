@@ -222,6 +222,22 @@ def test_invitation_is_single_use_and_never_stores_the_raw_token(test_client) ->
         {"institution_id": institution_id, "role": "teacher"}
     ]
 
+    teacher_audit = client.get(
+        f"/api/v1/institutions/{institution_id}/audit-events",
+        headers=teacher_headers,
+    )
+    assert teacher_audit.status_code == 403
+
+    admin_audit = client.get(
+        f"/api/v1/institutions/{institution_id}/audit-events",
+        headers=headers,
+    )
+    assert admin_audit.status_code == 200
+    assert "invitation.accepted" in {
+        event["action"] for event in admin_audit.json()
+    }
+    assert invitation["token"] not in admin_audit.text
+
 
 def test_invitation_is_bound_to_email_and_expiry(test_client) -> None:
     client, session_factory = test_client
@@ -337,6 +353,15 @@ def test_member_management_keeps_one_active_institution_admin(test_client) -> No
     assert members.status_code == 200
     assert len(members.json()) == 2
 
+    audit = client.get(
+        f"/api/v1/institutions/{institution_id}/audit-events",
+        headers=second_admin_headers,
+    )
+    assert audit.status_code == 200
+    actions = {event["action"] for event in audit.json()}
+    assert "member.added" in actions
+    assert "member.updated" in actions
+
 
 def test_pending_invitation_can_be_listed_and_revoked(test_client) -> None:
     client, _ = test_client
@@ -372,6 +397,17 @@ def test_pending_invitation_can_be_listed_and_revoked(test_client) -> None:
     )
     assert pending_after_revoke.status_code == 200
     assert pending_after_revoke.json() == []
+
+    audit = client.get(
+        f"/api/v1/institutions/{institution_id}/audit-events",
+        headers=headers,
+    )
+    assert audit.status_code == 200
+    actions = {event["action"] for event in audit.json()}
+    assert "institution.created" in actions
+    assert "invitation.created" in actions
+    assert "invitation.revoked" in actions
+    assert invitation["token"] not in audit.text
 
     accepted = client.post(
         "/api/v1/auth/invitations/accept",
