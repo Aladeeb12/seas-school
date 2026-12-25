@@ -76,55 +76,15 @@ using (
   )
 );
 
-create table if not exists public.omr_detected_answers (
-  id uuid primary key default gen_random_uuid(),
-  institution_id uuid not null,
-  submission_id uuid not null,
-  exam_question_id uuid not null,
-  selected_option_key text,
-  confidence numeric(5,4) not null check (confidence between 0 and 1),
-  is_correct boolean,
-  review_required boolean not null default false,
-  created_at timestamptz not null default now(),
-  unique (institution_id,id),
-  unique (institution_id,submission_id,exam_question_id),
-  foreign key (institution_id,submission_id)
-    references public.omr_submissions(institution_id,id) on delete restrict,
-  foreign key (institution_id,exam_question_id)
-    references public.exam_questions(institution_id,id) on delete restrict
-);
+-- Reuse the existing institution-scoped omr_answer_marks ledger. Do not introduce
+-- a second answer table: detected_answer carries the selected option and review metadata.
+revoke insert,update,delete on public.omr_answer_marks from anon,authenticated;
+grant select on public.omr_answer_marks to authenticated;
+grant insert,update,delete on public.omr_answer_marks to service_role;
 
-alter table public.omr_detected_answers enable row level security;
-create policy omr_detected_answers_staff_read on public.omr_detected_answers
-for select to authenticated
-using (
-  private.has_institution_role(
-    institution_id,array['institution_admin','school_admin','registrar','exam_officer']
-  )
-  or exists (
-    select 1
-    from public.omr_submissions s
-    join public.exams e
-      on e.institution_id=s.institution_id and e.id=s.exam_id
-    join public.teacher_profiles tp on tp.institution_id=e.institution_id
-    join public.teacher_assignments ta
-      on ta.institution_id=tp.institution_id
-     and ta.teacher_id=tp.id
-     and ta.academic_year_id=e.academic_year_id
-     and ta.academic_unit_id=e.academic_unit_id
-     and ta.subject_id=e.subject_id
-    where s.institution_id=omr_detected_answers.institution_id
-      and s.id=omr_detected_answers.submission_id
-      and tp.user_id=auth.uid()
-      and tp.status='active'
-  )
-);
-
-revoke all on public.omr_detected_answers from anon,authenticated;
-grant select on public.omr_detected_answers to authenticated;
-grant insert,update,delete on public.omr_detected_answers to service_role;
-grant insert,update,delete on public.omr_submissions to service_role;
-grant insert,update,delete on public.exam_results to service_role;
+-- A sheet identifier is unique within one exam, independently of retry idempotency.
+create unique index if not exists omr_submission_sheet_identifier_uq
+  on public.omr_submissions(institution_id,exam_id,sheet_identifier);
 
 create or replace function public.enqueue_omr_submission(
   p_institution_id uuid,
@@ -154,6 +114,9 @@ begin
   end if;
   if coalesce(p_source,'') not in ('android_camera','windows_scanner','manual_import') then
     raise exception 'INVALID_OMR_SOURCE: unsupported scan source.';
+  end if;
+  if p_sheet_identifier is null or length(trim(p_sheet_identifier)) not between 1 and 120 then
+    raise exception 'INVALID_OMR_SHEET_IDENTIFIER: a unique answer-sheet identifier is required.';
   end if;
   if p_storage_path is null
      or length(p_storage_path)>500
@@ -256,7 +219,7 @@ begin
     scan_metadata,captured_by,captured_at
   ) values (
     p_institution_id,p_exam_id,p_student_id,p_template_id,
-    nullif(trim(coalesce(p_sheet_identifier,'')),''),
+    trim(p_sheet_identifier),
     p_source,p_storage_path,trim(p_idempotency_key),'queued',
     p_scan_metadata,v_actor,now()
   )
@@ -308,6 +271,7 @@ declare
   v_selected_key text;
   v_confidence numeric(5,4);
   v_answer_count integer;
+  v_unique_answer_count integer;
   v_question_count integer;
   v_processed integer := 0;
   v_review_required boolean := false;
@@ -347,12 +311,15 @@ begin
   select count(*) into v_question_count
   from public.exam_questions q
   where q.institution_id=p_institution_id and q.exam_id=v_exam.id;
-  v_answer_count := jsonb_array_length(p_answers);
-  if v_answer_count<>v_question_count then
-    raise exception 'OMR_ANSWER_COUNT_MISMATCH: worker must return one detection per exam question.';
+  select count(*),count(distinct value->>'exam_question_id')
+    into v_answer_count,v_unique_answer_count
+  from jsonb_array_elements(p_answers);
+
+  if v_answer_count<>v_question_count or v_unique_answer_count<>v_question_count then
+    raise exception 'OMR_ANSWER_COUNT_MISMATCH: worker must return exactly one unique detection per exam question.';
   end if;
 
-  delete from public.omr_detected_answers
+  delete from public.omr_answer_marks
   where institution_id=p_institution_id and submission_id=p_submission_id;
 
   for v_item in
@@ -398,12 +365,14 @@ begin
       v_score := v_score+v_item.points;
     end if;
 
-    insert into public.omr_detected_answers(
-      institution_id,submission_id,exam_question_id,selected_option_key,
-      confidence,is_correct,review_required
+    insert into public.omr_answer_marks(
+      institution_id,submission_id,exam_question_id,detected_answer,
+      confidence,is_correct,review_status
     ) values (
-      p_institution_id,p_submission_id,v_item.id,v_selected_key,
-      v_confidence,v_correct,(v_confidence<0.85 or v_selected_key is null)
+      p_institution_id,p_submission_id,v_item.id,
+      jsonb_build_object('selected_option_key',v_selected_key),
+      v_confidence,v_correct,
+      case when v_confidence<0.85 then 'pending' else 'accepted' end
     );
     v_processed := v_processed+1;
   end loop;
@@ -456,6 +425,181 @@ grant execute on function public.enqueue_omr_submission(
 ) to authenticated;
 grant execute on function public.complete_omr_processing(uuid,uuid,jsonb,integer)
   to service_role;
+
+
+-- A trusted reviewer resolves uncertain marks atomically before approving a result.
+create or replace function public.review_omr_submission(
+  p_institution_id uuid,
+  p_submission_id uuid,
+  p_answers jsonb,
+  p_decision text default 'approve'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, private, auth, pg_temp
+as $
+declare
+  v_actor uuid := auth.uid();
+  v_submission public.omr_submissions%rowtype;
+  v_exam public.exams%rowtype;
+  v_item record;
+  v_answer jsonb;
+  v_option_key text;
+  v_correct boolean;
+  v_option_found boolean;
+  v_answer_count integer;
+  v_unique_answer_count integer;
+  v_question_count integer;
+  v_score numeric(12,2) := 0;
+  v_reviewed integer := 0;
+begin
+  if v_actor is null then
+    raise exception 'AUTHENTICATION_REQUIRED: sign in before reviewing an answer sheet.';
+  end if;
+  if not private.has_institution_role(
+    p_institution_id,array['institution_admin','school_admin','exam_officer']
+  ) then
+    raise exception 'OMR_REVIEW_FORBIDDEN: institution managers or exam officers are required.';
+  end if;
+  if coalesce(p_decision,'') not in ('approve','reject') then
+    raise exception 'INVALID_OMR_REVIEW_DECISION: choose approve or reject.';
+  end if;
+
+  select * into v_submission
+  from public.omr_submissions s
+  where s.institution_id=p_institution_id and s.id=p_submission_id
+  for update;
+  if not found then
+    raise exception 'OMR_SUBMISSION_NOT_FOUND: answer sheet was not found.';
+  end if;
+  if v_submission.processing_status in ('approved','rejected','duplicate') then
+    raise exception 'OMR_SUBMISSION_FINAL: answer sheet is already final.';
+  end if;
+
+  select * into v_exam
+  from public.exams e
+  where e.institution_id=p_institution_id and e.id=v_submission.exam_id;
+  if not found then
+    raise exception 'OMR_EXAM_NOT_FOUND: exam was not found.';
+  end if;
+
+  if p_decision='reject' then
+    update public.omr_submissions
+    set processing_status='rejected'
+    where institution_id=p_institution_id and id=p_submission_id;
+
+    update public.exam_results
+    set status='excluded',final_score=null,approved_by=v_actor,updated_at=now()
+    where institution_id=p_institution_id
+      and exam_id=v_submission.exam_id
+      and student_id=v_submission.student_id
+      and status not in ('published');
+
+    return jsonb_build_object(
+      'submission_id',p_submission_id,'status','rejected'
+    );
+  end if;
+
+  if p_answers is null or jsonb_typeof(p_answers)<>'array' then
+    raise exception 'INVALID_OMR_REVIEW_ANSWERS: reviewer must submit the complete answer set.';
+  end if;
+
+  select count(*) into v_question_count
+  from public.exam_questions q
+  where q.institution_id=p_institution_id and q.exam_id=v_exam.id;
+
+  select count(*),count(distinct value->>'exam_question_id')
+    into v_answer_count,v_unique_answer_count
+  from jsonb_array_elements(p_answers);
+
+  if v_answer_count<>v_question_count or v_unique_answer_count<>v_question_count then
+    raise exception 'OMR_REVIEW_ANSWER_COUNT_MISMATCH: submit one reviewed answer for every exam question.';
+  end if;
+
+  for v_item in
+    select q.id,q.points,q.answer_key,q.question_snapshot
+    from public.exam_questions q
+    where q.institution_id=p_institution_id and q.exam_id=v_exam.id
+    order by q.sequence_number
+  loop
+    select value into v_answer
+    from jsonb_array_elements(p_answers)
+    where value->>'exam_question_id'=v_item.id::text;
+
+    if v_answer is null then
+      raise exception 'OMR_REVIEW_QUESTION_MISSING: a question has no reviewed answer.';
+    end if;
+
+    v_option_key := nullif(upper(trim(coalesce(v_answer->>'selected_option_key',''))),'');
+    v_option_found := v_option_key is not null and exists (
+      select 1
+      from jsonb_array_elements(v_item.question_snapshot->'options') option_row
+      where upper(option_row->>'option_key')=v_option_key
+    );
+    if v_option_key is not null and not v_option_found then
+      raise exception 'OMR_REVIEW_OPTION_INVALID: selected option does not exist in the exam snapshot.';
+    end if;
+
+    v_correct := v_option_key is not null
+      and v_option_key=upper(v_item.answer_key->>'correct_option_key');
+    if v_correct then
+      v_score := v_score+v_item.points;
+    end if;
+
+    update public.omr_answer_marks
+    set detected_answer=jsonb_build_object(
+          'selected_option_key',v_option_key,
+          'reviewed_option_key',v_option_key,
+          'reviewed_manually',true
+        ),
+        is_correct=v_correct,
+        review_status='corrected',
+        reviewed_by=v_actor,
+        reviewed_at=now()
+    where institution_id=p_institution_id
+      and submission_id=p_submission_id
+      and exam_question_id=v_item.id;
+
+    if not found then
+      raise exception 'OMR_MARK_MISSING: answer mark is missing for a question.';
+    end if;
+    v_reviewed := v_reviewed+1;
+  end loop;
+
+  update public.exam_results
+  set raw_score=v_score,
+      final_score=v_score,
+      status='approved',
+      approved_by=v_actor,
+      updated_at=now()
+  where institution_id=p_institution_id
+    and exam_id=v_submission.exam_id
+    and student_id=v_submission.student_id
+    and status not in ('published');
+
+  if not found then
+    raise exception 'OMR_RESULT_NOT_REVIEWABLE: result is missing or already published.';
+  end if;
+
+  update public.omr_submissions
+  set processing_status='approved',
+      detected_score=v_score
+  where institution_id=p_institution_id and id=p_submission_id;
+
+  return jsonb_build_object(
+    'submission_id',p_submission_id,
+    'status','approved',
+    'questions_reviewed',v_reviewed,
+    'final_score',v_score
+  );
+end;
+$;
+
+revoke all on function public.review_omr_submission(uuid,uuid,jsonb,text)
+  from public,anon;
+grant execute on function public.review_omr_submission(uuid,uuid,jsonb,text)
+  to authenticated;
 
 revoke insert,update,delete on public.omr_submissions from anon,authenticated;
 revoke insert,update,delete on public.exam_results from anon,authenticated;

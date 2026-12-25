@@ -132,8 +132,8 @@ begin
   end if;
   if to_regprocedure('public.enqueue_omr_submission(uuid,uuid,uuid,uuid,text,text,text,text,jsonb)') is null
      or to_regprocedure('public.complete_omr_processing(uuid,uuid,jsonb,integer)') is null
-     or to_regclass('public.omr_detected_answers') is null then
-    raise exception 'Secure OMR intake or trusted worker processing schema is missing';
+     or to_regprocedure('public.review_omr_submission(uuid,uuid,jsonb,text)') is null then
+    raise exception 'Secure OMR intake, trusted scoring or manual review RPC is missing';
   end if;
   if has_table_privilege('authenticated','public.omr_submissions','INSERT')
      or has_table_privilege('authenticated','public.omr_submissions','UPDATE')
@@ -141,9 +141,12 @@ begin
      or has_table_privilege('authenticated','public.exam_results','INSERT')
      or has_table_privilege('authenticated','public.exam_results','UPDATE')
      or has_table_privilege('authenticated','public.exam_results','DELETE')
-     or has_table_privilege('authenticated','public.omr_detected_answers','INSERT')
-     or not has_table_privilege('service_role','public.omr_detected_answers','INSERT') then
-    raise exception 'OMR results and detections must be written only through server functions.';
+     or has_table_privilege('authenticated','public.omr_answer_marks','INSERT')
+     or has_table_privilege('authenticated','public.omr_answer_marks','UPDATE')
+     or has_table_privilege('authenticated','public.omr_answer_marks','DELETE')
+     or not has_table_privilege('service_role','public.omr_answer_marks','INSERT')
+     or not has_table_privilege('authenticated','public.omr_answer_marks','SELECT') then
+    raise exception 'OMR results and answer marks must be written only through controlled functions.';
   end if;
   if has_table_privilege('authenticated','public.exams','INSERT')
      or has_table_privilege('authenticated','public.exams','UPDATE')
