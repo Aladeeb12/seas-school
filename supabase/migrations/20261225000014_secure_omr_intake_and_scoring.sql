@@ -455,7 +455,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public, private, auth, pg_temp
-as $
+as $$
 declare
   v_actor uuid := auth.uid();
   v_submission public.omr_submissions%rowtype;
@@ -611,7 +611,7 @@ begin
     'final_score',v_score
   );
 end;
-$;
+$$;
 
 revoke all on function public.review_omr_submission(uuid,uuid,jsonb,text)
   from public,anon;
